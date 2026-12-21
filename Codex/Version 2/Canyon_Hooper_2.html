@@ -1,0 +1,1741 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canyon Hooper</title>
+<style>
+*{box-sizing:border-box}
+:root{--pad:clamp(14px,3.2vw,44px)}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#327fae}
+canvas{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;display:block;width:100%;height:100%}
+#hud,#message{position:fixed;inset:0;pointer-events:none;color:#fff8e8;font-family:system-ui,sans-serif}
+#hud{font-size:clamp(13px,2vw,19px);font-weight:700}
+#hud div{position:absolute;padding:.42em .72em;border:1px solid #fff3;border-radius:5px;background:#132934dc;white-space:nowrap;box-shadow:0 2px 12px #0003}
+#hud b{font-variant-numeric:tabular-nums;color:#ffda9e}
+#planesBox{top:var(--pad);right:var(--pad)}
+#levelBox{bottom:var(--pad);left:var(--pad)}
+#hoopsBox{bottom:var(--pad);right:var(--pad)}
+#message{display:grid;place-content:center;text-align:center;padding:1rem;text-shadow:0 3px 5px #122a35,0 0 24px #102637}
+#message[hidden]{display:none}
+h1{margin:0;font-size:clamp(28px,6.7vw,86px);font-style:italic;font-weight:900;line-height:1;letter-spacing:-.035em}
+#detail{margin:.8em 0 0;font-size:clamp(15px,2.1vw,23px);font-weight:650;white-space:pre-line}
+#detail:empty{display:none}
+#settingsButton{position:fixed;z-index:1;top:var(--pad);left:var(--pad);display:grid;place-items:center;width:42px;height:42px;border:1px solid #fff3;border-radius:5px;background:#132934dc;color:#fff8e8;cursor:pointer;box-shadow:0 2px 12px #0003}
+#settingsButton[hidden]{display:none}
+#settingsButton span{width:18px;height:2px;background:currentColor;box-shadow:0 -5px currentColor,0 5px currentColor}
+#settings{width:min(30rem,calc(100% - 2 * var(--pad)));padding:clamp(1rem,5vw,2rem);border:1px solid #e1bf8273;border-radius:16px;background:#152532;color:#fff8e8;font:1rem system-ui,sans-serif;box-shadow:0 20px 60px #0009;color-scheme:dark}
+#settings::backdrop{background:#0a152096;backdrop-filter:blur(5px)}
+#settings form{display:grid;gap:1.35rem}
+#settings h2{margin:0;text-align:center;font-size:1.85rem;line-height:1.1}
+#settings label{font-weight:650;color:#ffe5b7}
+.settingValue{display:grid;gap:.55rem}
+.rangeControls{display:grid;grid-template-columns:minmax(0,1fr) 4.5rem;align-items:center;gap:.85rem}
+#settings input[type=range]{width:100%;margin:0;accent-color:#ffd184;cursor:pointer}
+#settings input[type=number]{width:100%;background:#0b1821;color:#fff8e8;font:inherit;text-align:center;border:1px solid #e1bf8266;border-radius:6px;padding:.4rem .25rem}
+#settings .toggle{display:flex;justify-content:space-between;align-items:center;gap:.65rem;cursor:pointer}
+#settings .toggle input{appearance:none;width:2.9rem;height:1.6rem;flex:none;margin:0;border:1px solid #e1bf8266;border-radius:1rem;background:#3b4852;position:relative;cursor:pointer;transition:background .16s}
+#settings .toggle input::before{content:"";position:absolute;left:.16rem;top:.15rem;width:1.15rem;height:1.15rem;border-radius:50%;background:#fff8e8;transition:transform .16s}
+#settings .toggle input:checked{background:#a96525}
+#settings .toggle input:checked::before{transform:translateX(1.30rem)}
+#settings button{justify-self:center;min-width:7rem;border:1px solid #f9d899;border-radius:8px;padding:.58rem 1rem;background:linear-gradient(#ffda91,#f1aa51);color:#28190e;font:750 1rem system-ui,sans-serif;cursor:pointer}
+#settingsButton:focus-visible,#settings :focus-visible{outline:2px solid #ffda9e;outline-offset:3px}
+@media (max-height:500px){
+  :root{--pad:10px}
+  #settings{max-height:94vh;overflow:auto;padding:12px 20px}
+  #settings form{gap:.55rem}
+  #settings h2{font-size:1.3rem}
+  .settingValue{gap:.15rem}
+}
+@media (pointer:coarse){
+  #settingsButton{height:46px;width:46px}
+  #settings input[type=range]{height:30px}
+}
+</style>
+</head>
+<body>
+<canvas id="scene" tabindex="-1" aria-label="Canyon Hooper flight view"></canvas>
+<div id="hud">
+  <div id="planesBox">Planes Left: <b id="planes">3</b></div>
+  <div id="levelBox">Level: <b id="level">1</b></div>
+  <div id="hoopsBox">Hoops Left: <b id="hoops">5</b></div>
+</div>
+<button id="settingsButton" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings" hidden><span aria-hidden="true"></span></button>
+<div id="message" role="status"><h1 id="title">Level 1. Ready?</h1><p id="detail"></p></div>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form id="settingsForm" method="dialog">
+    <h2 id="settingsTitle">Settings</h2>
+    <div class="settingValue">
+      <label for="startingLevel">Starting level</label>
+      <div class="rangeControls">
+        <input id="startingLevel" type="range" min="1" max="20" step="1" value="1" autofocus>
+        <input id="startingLevelNumber" type="number" min="1" max="20" step="1" value="1" required aria-label="Starting level value">
+      </div>
+    </div>
+    <div class="settingValue">
+      <label for="hoopsPerLevel">Hoops per Level</label>
+      <div class="rangeControls">
+        <input id="hoopsPerLevel" type="range" min="5" max="20" step="1" value="5">
+        <input id="hoopsPerLevelNumber" type="number" min="5" max="20" step="1" value="5" required aria-label="Hoops per level value">
+      </div>
+    </div>
+    <label class="toggle">Invert Flight Controls <input id="invertFlight" type="checkbox" role="switch"></label>
+    <button type="submit">OK</button>
+  </form>
+</dialog>
+<script>
+'use strict';
+const get=id=>document.getElementById(id);
+const canvas=get('scene');
+const gl=canvas.getContext('webgl',{alpha:false,antialias:true});
+if (!gl) {
+  get('title').textContent='WebGL is unavailable';
+  get('detail').textContent='Enable browser graphics acceleration to play.';
+} else {
+  play(gl);
+}
+
+function play(gl) {
+const TAU=Math.PI*2, STEP=12, CHUNK=192, FAR=3700, TICK=1/120;
+const MAX_START_LEVEL=20, MIN_HOOPS=5, MAX_HOOPS=20;
+const GLIDE_TIME=5, DESERT_GAP=1056, RAMP_LENGTH=372;
+const CAVE_MOUTH_WIDTH=18, CAVE_MOUTH_HEIGHT=19, CAVE_WIDTH=29, CAVE_HEIGHT=41;
+const RADIUS=22, TUBE=2.35, HOOP_EFFECT_SLOTS=4, HOOP_EFFECT_RANGE=1200;
+const LATERAL_KEYS=['d','l','a','j'], VERTICAL_KEYS=['w','i','s','k'];
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const mix=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(v,k)=>[v[0]*k,v[1]*k,v[2]*k];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const unit=v=>mul(v,1/(Math.hypot(...v)||1));
+function random(seed) {
+  return ()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
+}
+
+const cameraCode=`
+uniform vec3 right,up,front;
+uniform vec2 lens;
+`;
+const noise=`
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){
+  vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+             mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);
+}
+`;
+const SKY_COLORS=['haze','skyMiddle','skyHigh','cloudTint','glowTint','sunDirection'];
+const SCENE_COLORS=['haze','ambientLight','directLight','waterTint','lightDirection'];
+const PALETTES=[
+  { // Day
+    haze:[.90,.73,.55], skyMiddle:[.10,.43,.68], skyHigh:[.055,.29,.53],
+    cloudTint:[1,.94,.83], glowTint:[.29,.20,.10], sunDirection:[.55,.41,.73],
+    ambientLight:[.62,.62,.62], directLight:[.38,.38,.38], waterTint:[1,1,1],
+    lightDirection:[-.55,.63,.45], night:0
+  },
+  { // Evening
+    haze:[.94,.57,.40], skyMiddle:[.50,.26,.45], skyHigh:[.18,.20,.44],
+    cloudTint:[1,.68,.58], glowTint:[.42,.18,.09], sunDirection:[.43,.13,.89],
+    ambientLight:[.31,.25,.34], directLight:[.72,.51,.38], waterTint:[.76,.64,.73],
+    lightDirection:[-.77,.32,.55], night:0
+  },
+  { // Night
+    haze:[.13,.16,.25], skyMiddle:[.031,.047,.105], skyHigh:[.017,.024,.059],
+    cloudTint:[.22,.26,.37], glowTint:[0,0,0], sunDirection:[.43,-.19,.89],
+    ambientLight:[.34,.37,.44], directLight:[.25,.30,.38], waterTint:[.47,.61,.86],
+    lightDirection:[-.37,.64,.68], night:1
+  },
+  { // Morning
+    haze:[.97,.79,.65], skyMiddle:[.23,.49,.70], skyHigh:[.10,.35,.60],
+    cloudTint:[1,.93,.88], glowTint:[.31,.19,.13], sunDirection:[-.50,.17,.85],
+    ambientLight:[.49,.51,.58], directLight:[.54,.43,.34], waterTint:[.93,.94,1],
+    lightDirection:[.59,.45,.67], night:0
+  }
+];
+const sky=program(
+  'attribute vec2 point; varying vec2 screen; void main(){screen=point;gl_Position=vec4(point,0,1);}',
+  `precision highp float;
+  varying vec2 screen;
+  uniform vec3 haze,skyMiddle,skyHigh,cloudTint,glowTint,sunDirection;
+  uniform float night;
+  uniform vec4 bodies;
+  ${cameraCode}
+  ${noise}
+  float stars(vec3 ray){
+    vec2 grid=vec2(atan(ray.x,ray.z),asin(clamp(ray.y,-1.0,1.0)))*vec2(100.0,112.0);
+    vec2 cell=floor(grid);
+    float seed=hash(cell+vec2(33.0,7.0));
+    vec2 center=.22+.56*vec2(hash(cell+9.0),hash(cell-13.0));
+    float radius=mix(.12,.29,smoothstep(.955,1.0,seed));
+    float spot=1.0-smoothstep(radius*.25,radius,length(fract(grid)-center));
+    return spot*smoothstep(.955,.995,seed)*smoothstep(.045,.21,ray.y);
+  }
+  void main(){
+    vec3 ray=normalize(front+right*screen.x/lens.x+up*screen.y/lens.y);
+    float h=max(ray.y,0.0);
+    vec3 col=mix(haze,skyMiddle,smoothstep(-.045,.53,ray.y));
+    col=mix(col,skyHigh,smoothstep(.37,.98,h)*.68);
+    float s=max(dot(ray,normalize(sunDirection)),0.0);
+    col+=glowTint*pow(s,22.0);
+    float cloudCover=0.0;
+    if(night<1.0){
+      vec2 uv=ray.xz/(h+.10)*1.46;
+      float cloud=noise(uv*.82)+noise(uv*2.1)*.42+noise(uv*5.2)*.15;
+      cloudCover=smoothstep(.83,1.18,cloud)*smoothstep(.035,.19,h)*.58;
+    }
+    if(night>0.0){
+      col+=vec3(.66,.75,.96)*stars(ray)*night*night;
+      vec2 veil=ray.xz/(h+.20)*vec2(1.75,5.60);
+      float wisps=noise(veil)+noise(veil*2.4)*.43+noise(veil*4.8)*.12;
+      float highClouds=smoothstep(.62,1.06,wisps)*smoothstep(.12,.32,h)*.57;
+      cloudCover=mix(cloudCover,highClouds,night);
+    }
+    vec2 aspect=vec2(lens.y/lens.x,1.0);
+    // The terrain renders over the sky and defines the actual visible skyline.
+    vec2 solarPoint=(screen-bodies.xy)*aspect;
+    float radius2=dot(solarPoint,solarPoint);
+    vec3 sunlight=vec3(.32,.13,.046)*exp(-radius2*38.0)
+                 +vec3(.12,.105,.03)*exp(-radius2*165.0);
+    vec2 lunarPoint=(screen-bodies.zw)*aspect;
+    float lunar2=dot(lunarPoint,lunarPoint);
+    // A cool halo and a soft centre with faint, broad patches of lunar shading.
+    vec3 moonlight=vec3(.085,.12,.18)*exp(-lunar2*46.0);
+    float mottling=.91+.18*noise(lunarPoint*36.0+24.0);
+    moonlight+=vec3(.29,.33,.39)*mottling*exp(-lunar2*330.0);
+    col+=sunlight+moonlight;
+    col=mix(col,cloudTint,cloudCover);
+    gl_FragColor=vec4(col,1);
+  }`,['point'],['right','up','front','lens','night','bodies',...SKY_COLORS]);
+
+const scene=program(
+  `attribute vec3 point,normal,paint;
+  uniform vec3 eye,origin;
+  uniform mat3 rotation;
+  ${cameraCode}
+  varying vec3 world,n,color;
+  varying float depth;
+  void main(){
+    world=origin+rotation*point;
+    n=rotation*normal;
+    color=paint;
+    vec3 v=world-eye;
+    depth=dot(v,front);
+    gl_Position=vec4(dot(v,right)*lens.x,dot(v,up)*lens.y,1.002*depth-8.008,depth);
+  }`,
+  `precision highp float;
+  uniform float material,time,night;
+  uniform sampler2D landscape;
+  uniform vec2 pixel;
+  uniform vec3 skyMiddle,sunDirection;
+  ${cameraCode}
+  uniform vec3 eye,origin,aircraft,haze,ambientLight,directLight,waterTint,lightDirection;
+  uniform vec4 hoopEffects[${HOOP_EFFECT_SLOTS}];
+  varying vec3 world,n,color;
+  varying float depth;
+  const float hoopRadius=${RADIUS.toFixed(1)};
+  const float hoopTube=${TUBE.toFixed(2)};
+  ${noise}
+  float detail(vec2 p){
+    return .52*noise(p)+.27*noise(p*2.13+13.0)+.14*noise(p*4.37)+.07*noise(p*8.91);
+  }
+  // March a reflected ray against logarithmic camera depth from the opaque pass.
+  vec3 riverReflection(vec3 ray,vec3 fallback){
+    vec3 dir=vec3(dot(ray,right)*lens.x,dot(ray,up)*lens.y,dot(ray,front));
+    vec2 base=(gl_FragCoord.xy*pixel*2.0-1.0)*depth;
+    float t=2.0+depth*.017;
+    for(int i=0;i<14;i++){
+      float z=depth+dir.z*t;
+      vec2 uv=.5+.5*(base+dir.xy*t)/max(z,.1);
+      float border=min(min(uv.x,uv.y),min(1.0-uv.x,1.0-uv.y));
+      if(border<=0.0||z<1.0)break;
+      vec4 hit=texture2D(landscape,uv);
+      float gap=z-exp2(hit.a*12.0);
+      if(gap>0.0){
+        float confidence=(1.0-smoothstep(.10,.36,gap/z))*smoothstep(.0,.055,border);
+        return mix(fallback,hit.rgb,confidence);
+      }
+      t=t*1.37+2.0;
+    }
+    return fallback;
+  }
+  float softShadow(vec2 offset,vec2 footprint,float height) {
+    float oval=length(offset/(footprint+vec2(.15,.10)*height));
+    return .34*(1.0-smoothstep(.25,1.35,oval))*exp(-height*.009);
+  }
+  vec3 localLighting(vec3 N) {
+    float shade=0.0,glow=0.0,plantGlow=0.0;
+    for(int i=0;i<${HOOP_EFFECT_SLOTS};i++){
+      vec4 hoop=hoopEffects[i];
+      vec3 delta=world-hoop.xyz;
+      if(hoop.w<0.0&&night>0.0){
+        float range=length(delta);
+        plantGlow-=hoop.w*(1.0-smoothstep(5.0,52.0,range))/(1.0+range*range*.007);
+      }
+      if(hoop.w>0.0&&abs(delta.z)<245.0){
+        if(material<=1.0&&night<1.0){
+          float height=-delta.y-hoopRadius-hoopTube;
+          if(height>=0.0){
+            float floorMask=smoothstep(.42,.85,N.y);
+            float ringShade=softShadow(delta.xz,vec2(hoopRadius+hoopTube,7.0),height);
+            shade=max(shade,ringShade*floorMask*hoop.w);
+          }
+        }
+        if(night>0.0&&abs(delta.z)<110.0){
+          float radial=length(delta.xy);
+          float distanceToHoop=length(vec2(radial-hoopRadius,delta.z));
+          float falloff=(1.0-smoothstep(43.0,110.0,distanceToHoop))
+            /(1.0+distanceToHoop*distanceToHoop*.0015);
+          vec3 towardHoop=vec3(delta.xy*(hoopRadius/max(radial,.01)-1.0),-delta.z);
+          float diffuse=.44+.56*max(0.0,dot(N,towardHoop)/max(distanceToHoop,1.0));
+          glow+=falloff*diffuse*hoop.w;
+        }
+      }
+    }
+    return vec3(shade*(1.0-night),glow*night,plantGlow*night);
+  }
+  void main(){
+    vec3 N=normalize(n);
+    vec3 sun=normalize(lightDirection);
+    float diffuse=max(dot(N,sun),0.0);
+    vec3 light=ambientLight+directLight*diffuse;
+    vec3 col=color*light;
+    vec3 reflectance=color;
+    if(material==0.0){
+      // Terrain vertices carry the bank-to-cliff blend. Separate rocks use their normals.
+      float wall=color.r>=1.5?clamp(color.r-2.0,0.0,1.0):1.0-smoothstep(.44,.90,N.y);
+      // Fixed oblique projection avoids stretching texture coordinates across blends.
+      vec2 uv=vec2(world.x+.38*world.y,world.z+.72*world.y);
+      float closeUp=1.0-smoothstep(90.0,680.0,depth);
+      float grain=mix(.5,detail(uv*.145),.3+.7*closeUp);
+      float broad=detail(uv*.024);
+      float bed=world.y+3.7*sin(world.z*.019+world.x*.027)+broad*6.0+grain*.67;
+      float ledge=noise(vec2(bed*.21,broad*2.0));
+      float seam=(1.0-smoothstep(.04,.22,ledge))*closeUp;
+      float cracks=1.0-smoothstep(.0,.045,abs(noise(uv*vec2(.119,.034)+grain*.21)-.5));
+      float bands=noise(vec2(bed*.26,1.2))*.64+noise(vec2(bed*.85,7.4))*.36;
+      vec3 clay=mix(vec3(.52,.212,.13),vec3(.99,.62,.36),bands);
+      clay=mix(clay,vec3(.98,.74,.48),.39*smoothstep(.59,.8,broad));
+      vec3 sand=mix(vec3(.74,.443,.245),vec3(1.0,.763,.475),broad);
+
+      reflectance=mix(sand,clay,wall)*(.82+.38*grain);
+      reflectance=mix(reflectance,vec3(dot(reflectance,vec3(.28,.57,.15)))*vec3(.71,.83,1.13),.69*night);
+      float relief=1.0+wall*(.07*(ledge-.5)*closeUp-.16*seam-.13*cracks*closeUp);
+      float low=1.0-smoothstep(-44.0,48.0,world.y);
+      // The two rim slopes are interpolated from the actual terrain cross section.
+      float horizonSlope=mix(color.g,color.b,step(.0,sun.x));
+      float sunSlope=sun.y/max(.01,abs(sun.x));
+      float shadow=mix(.19,1.0,smoothstep(-.14,.14,sunSlope-horizonSlope+.13*(grain-.5)));
+      float exposure=1.0-.13*(atan(color.g)+atan(color.b));
+      col=reflectance*relief*(ambientLight*exposure*(1.12-.15*low)+directLight*diffuse*shadow);
+      col*=color.r>=1.5?1.04:.92+.14*color.r;
+    }
+    if(material==1.0){
+      vec2 p=world.xz-vec2(0.0,time*3.6);
+      float wave=noise(p*vec2(.39,.78)+time*.31);
+      float swell=noise(p*vec2(.21,.13)-time*.23);
+      float chop=noise(p*vec2(1.23,2.8)+swell*1.7);
+      float strength=mix(.82,.22,smoothstep(65.0,320.0,depth));
+      N=normalize(vec3((swell-.5)*.26,1.0,(wave-.5)*.22+(chop-.5)*.10)*vec3(strength,1.0,strength));
+      vec3 view=normalize(eye-world),ray=reflect(-view,N);
+      float fresnel=.19+.67*pow(1.0-clamp(dot(view,N),0.0,1.0),3.0);
+      vec3 env=mix(haze,skyMiddle,smoothstep(.0,.74,ray.y));
+      vec3 reflection=riverReflection(ray,env);
+      float shore=smoothstep(.74,1.0,abs(color.r*2.0-1.0));
+      vec3 pool=mix(vec3(.025,.25,.29),vec3(.15,.63,.59),swell*.6+shore*.38);
+      float sparkle=pow(max(dot(ray,normalize(sunDirection)),0.0),230.0);
+      col=mix(pool*waterTint,reflection,fresnel)+vec3(1.0,.84,.56)*sparkle*(1.0-night);
+      col+=waterTint*(.34*shore*smoothstep(.43,.83,wave)+.16*smoothstep(.74,.94,chop)*strength);
+      reflectance=pool;
+    }
+    if(material==8.0){
+      vec3 V=normalize(eye-world);
+      if(dot(N,V)<0.0)N=-N;
+      vec3 R=reflect(-V,N);
+      float rim=pow(1.0-clamp(dot(V,N),.0,1.0),3.0);
+      float windowGlass=step(color.r,color.b);
+      vec3 environment=mix(vec3(.47,.24,.14)*ambientLight,mix(haze,skyMiddle,smoothstep(.0,.76,R.y)),smoothstep(-.07,.08,R.y));
+      float glint=pow(max(dot(R,sun),.0),68.0);
+      vec3 paintBase=color*(ambientLight*.94+directLight*max(dot(N,sun),.0));
+      col=mix(paintBase,environment,.065+.28*rim);
+      col=mix(col,vec3(.018,.063,.10)+environment*(.48+.43*rim),windowGlass);
+      col+=directLight*(1.6*glint+.12*rim);
+      // Cool fill keeps the silhouette readable between pools of hoop light.
+      col+=night*(color*vec3(.125,.155,.21)+vec3(.09,.15,.22)*rim
+                +windowGlass*vec3(.022,.079,.13)*(.7+.3*N.y));
+    }
+    if(material==2.0) col=mix(col,color,.64+.29*night)+color*.20;
+    if(material==4.0){
+      vec3 viewer=normalize(eye-world);
+      float facing=max(0.0,dot(N,viewer));
+      float edge=pow(1.0-facing,2.3);
+      float gloss=pow(max(0.0,dot(N,normalize(sun+viewer))),22.0);
+      float inner=smoothstep(.12,.88,-dot(N,vec3(normalize(world.xy-origin.xy),0.0)));
+      vec3 metal=color*(.52+.52*diffuse+.23*facing)
+        +vec3(1.0,.79,.46)*(.48*gloss+.13*edge+.17*inner);
+      vec3 lit=color*(.34+.39*facing+.65*inner+.10*edge)
+        +vec3(1.0,.41,.12)*(.38*inner+.21*gloss);
+      col=mix(metal,lit,night);
+    }
+    if(material==5.0){
+      float mottling=noise(world.xz*.085+world.y*.048);
+      float veins=.5+.5*sin(world.y*.37+noise(world.xz*.024)*3.0);
+      reflectance=mix(vec3(.21,.18,.19),vec3(.48,.40,.34),mottling)*(.75+.25*veins)*color.r;
+      float stone=detail(vec2(world.z,world.x*.64+world.y)*.23);
+      reflectance*=.6+.85*stone;
+      col=reflectance*(light*.66+vec3(.052,.09,.16))+vec3(.012,.026,.064)*stone;
+    }
+    if(material==6.0) col=color*(1.32+.25*diffuse);
+    if(material==7.0) col=vec3(1.0,.94,.77);
+    if(material<=1.0){
+      float height=max(aircraft.y-world.y,0.0);
+      vec2 shadow=world.xz-aircraft.xz-vec2(.52,-.46)*height;
+      col*=1.0-softShadow(shadow,vec2(13.0,7.0),height);
+    }
+    if(material<=1.0||material==3.0||material==5.0||material==8.0){
+      vec3 effects=localLighting(N);
+      col=col*(1.0-effects.x)+vec3(1.37,.64,.22)*effects.y*(vec3(.29)+.64*reflectance);
+      col+=vec3(.19,1.19,.94)*effects.z*(vec3(.25)+.63*reflectance);
+    }
+    // Fade the river and rock into darkness beneath the dive ring.
+    if(material==5.0||material==1.0)col*=mix(1.0,.13,smoothstep(170.0,257.0,-world.y));
+    float fog=1.0-exp(-pow(max(0.0,depth)*.00092,1.33));
+    vec3 ray=normalize(world-eye);
+    float scatter=pow(max(dot(ray,normalize(sunDirection)),.0),9.0)*(1.0-night);
+    float shaft=noise(vec2((ray.x+ray.y*.42)*19.0+time*.035,3.0));
+    vec3 mist=haze+vec3(.23,.15,.065)*scatter;
+    col=mix(col,mist,fog)+vec3(.16,.108,.049)*scatter*shaft*smoothstep(35.0,400.0,depth);
+    gl_FragColor=vec4(col,clamp(log2(max(depth,1.0))/12.0,.0,1.0));
+  }`,['point','normal','paint'],
+  ['eye','right','up','front','lens','origin','rotation','material','time','aircraft','night','landscape','pixel','skyMiddle','sunDirection','hoopEffects[0]',...SCENE_COLORS]);
+
+function program(vertex,fragment,attributes,uniforms) {
+  const p=gl.createProgram();
+  for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(p,shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  return {p,a:attributes.map(k=>gl.getAttribLocation(p,k)),
+    u:Object.fromEntries(uniforms.map(k=>[k,gl.getUniformLocation(p,k)]))};
+}
+
+class Mesh {
+  data=[];
+  tri(a,b,c,color,na=unit(cross(sub(b,a),sub(c,a))),nb=na,nc=na) {
+    this.data.push(...a,...na,...color,...b,...nb,...color,...c,...nc,...color);
+  }
+  quad(a,b,c,d,color) {
+    this.tri(a,b,c,color);this.tri(a,c,d,color);
+  }
+  upload() {
+    if(!this.data.length) return null;
+    const buffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(this.data),gl.STATIC_DRAW);
+    return {buffer,count:this.data.length/9};
+  }
+}
+function loft(mesh,sections,sides,color) {
+  const rows=sections.map(([x,y,z,rx,ry])=>Array.from({length:sides},(_,i)=>{
+    const a=i*TAU/sides;return [x+rx*Math.cos(a),y+ry*Math.sin(a),z];
+  }));
+  const normals=rows.map((row,j)=>row.map((v,i)=>{
+    const angle=i*TAU/sides;
+    const tangent=[-Math.sin(angle),Math.cos(angle),0];
+    const along=sub(rows[Math.min(j+1,rows.length-1)][i],rows[Math.max(j-1,0)][i]);
+    return unit(cross(tangent,along));
+  }));
+  for(let j=1;j<rows.length;j++) for(let i=0;i<sides;i++) {
+    const k=(i+1)%sides;
+    const a=rows[j-1],b=rows[j],u=normals[j-1],v=normals[j];
+    mesh.tri(a[i],a[k],b[k],color,u[i],u[k],v[k]);
+    mesh.tri(a[i],b[k],b[i],color,u[i],v[k],v[i]);
+  }
+}
+function slab(mesh,top,thickness,color) {
+  const bottom=top.map(([x,y,z])=>[x,y-thickness,z]);
+  for(let i=1;i<top.length-1;i++) {
+    mesh.tri(top[0],top[i],top[i+1],color,[0,1,0]);
+    mesh.tri(bottom[0],bottom[i+1],bottom[i],color,[0,-1,0]);
+  }
+  for(let i=0;i<top.length;i++) {
+    const j=(i+1)%top.length;
+    mesh.quad(top[i],top[j],bottom[j],bottom[i],color);
+  }
+}
+const ivory=[.99,.89,.69], red=[.91,.29,.105], dark=[.11,.19,.22], glass=[.19,.46,.58];
+const planeMesh=new Mesh();
+loft(planeMesh,[[0,0,-9,0,0],[0,0,-7,.48,.54],[0,0,-3,1,1.13],
+  [0,0,1,1.63,1.46],[0,0,5,1.42,1.27],[0,0,7,.74,.72],[0,0,7.3,0,0]],16,red);
+loft(planeMesh,[[0,1,-2.15,0,0],[0,1.38,-.8,1.12,.81],
+  [0,1.48,1.55,1.13,.90],[0,1.29,3.4,.70,.53],[0,1.12,3.95,0,0]],14,glass);
+for(const s of [-1,1]) {
+  slab(planeMesh,[[s*1,.28,3],[s*8.8,.61,1.1],[s*9.3,.60,-.15],[s*8.6,.59,-1.8],[s*1,.18,-2.4]],.35,ivory);
+  slab(planeMesh,[[s*7.1,.63,1.51],[s*7.85,.65,1.33],[s*7.85,.63,-1.86],[s*7.1,.61,-1.92]],.025,red);
+  slab(planeMesh,[[s*.28,.42,-5.35],[s*3.5,.73,-6.8],[s*3.2,.71,-8.34],[s*.24,.42,-8.6]],.24,ivory);
+  planeMesh.quad([s*.16,.34,-5.5],[s*.13,3.03,-7.25],[s*.12,3.0,-8.52],[s*.15,.33,-8.91],red);
+}
+const airplane=planeMesh.upload(), blade=new Mesh();
+slab(blade,[[-.24,2.86,7.45],[.27,2.68,7.45],[.24,-2.86,7.45],[-.27,-2.68,7.45]],.035,dark);
+const propeller=blade.upload();
+function makeRing(finish,trim) {
+  const mesh=new Mesh(),segments=96,sides=14;
+  const rows=Array.from({length:segments},(_,i)=>{
+    const angle=i*TAU/segments,x=Math.cos(angle),y=Math.sin(angle);
+    return Array.from({length:sides},(_,j)=>{
+      const bend=j*TAU/sides,c=Math.cos(bend),s=Math.sin(bend);
+      return {p:[(RADIUS+TUBE*c)*x,(RADIUS+TUBE*c)*y,TUBE*s],n:[x*c,y*c,s]};
+    });
+  });
+  for(let i=0;i<segments;i++){
+    const panel=i%24;
+    const color=panel===0||panel===5?[.42,.20,.085]
+      :panel<5?[1,.91,.62]:panel===12?trim:finish;
+    const a=rows[i],b=rows[(i+1)%segments];
+    for(let j=0;j<sides;j++){
+      const k=(j+1)%sides;
+      mesh.tri(a[j].p,b[j].p,b[k].p,color,a[j].n,b[j].n,b[k].n);
+      mesh.tri(a[j].p,b[k].p,a[k].p,color,a[j].n,b[k].n,a[k].n);
+    }
+  }
+  return mesh.upload();
+}
+const rings=[
+  makeRing([1,.60,.15],[.71,.34,.11]),
+  makeRing([.18,1,.38],[.09,.59,.25]),
+  makeRing([1,.14,.10],[.66,.075,.06])
+];
+function ember(color) {
+  const m=new Mesh(),top=[0,1,0],bottom=[0,-1,0];
+  const rim=[[1,0,0],[0,0,1],[-1,0,0],[0,0,-1]];
+  for(let i=0;i<4;i++) {
+    m.tri(top,rim[(i+1)%4],rim[i],color);
+    m.tri(bottom,rim[i],rim[(i+1)%4],color);
+  }
+  return m.upload();
+}
+const embers=[[1,.84,.25],[1,.35,.06],[.23,.19,.17]].map(ember);
+const screen=gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,screen);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const identity=[1,0,0,0,1,0,0,0,1],zero=[0,0,0];
+function matrix(bank,pitch,scale=1) {
+  const c=Math.cos(bank),s=Math.sin(bank),p=Math.cos(pitch),q=Math.sin(pitch);
+  return [c*scale,s*p*scale,s*q*scale,-s*scale,c*p*scale,c*q*scale,0,-q*scale,p*scale];
+}
+
+let startingLevel=1,level=1,planes=3,passed=0,seed=(Math.random()*4294967296)>>>0;
+let hoopsPerLevel=MIN_HOOPS,invertFlight=false;
+let mode='ready',timer=0,clock=0,hoops=[],entered=null;
+let route=null,nextCanyon=null,canyons=[],passages=[];
+let lightingFrom=null,lightingStart=0,lightingLength=1;
+let lastHoopPass=-Infinity;
+let plane={x:0,y:96,z:0,bank:0,pitch:0},vx=0,vy=0,particles=[];
+let glideY=0,glideSink=0,propAngle=0;
+let paused=false,messageTitle='',messageDetail='';
+const held=new Set(),rows=new Map(),chunks=new Map();
+const settings=get('settings'),settingsButton=get('settingsButton'),levelPicker=get('startingLevel');
+const hoopPicker=get('hoopsPerLevel'),invertPicker=get('invertFlight');
+const levelNumber=get('startingLevelNumber'),hoopNumber=get('hoopsPerLevelNumber');
+// Keep the first flight familiar, then tighten the time budget and bend radius.
+const challenge=(n=level)=>1-Math.exp(-.09*(n-1));
+const difficulty=(n=level)=>.30+.70*challenge(n);
+const speed=(n=level)=>116+171*challenge(n);
+const spacing=(n=level)=>468-109*challenge(n);
+const sideRate=(n=level)=>61+66*challenge(n);
+const climbRate=(n=level)=>43+49*challenge(n);
+const align=z=>Math.ceil(z/STEP)*STEP;
+const canyonAt=z=>canyons.find(c=>z>=c.start&&z<c.end);
+const tunnelAt=z=>passages.find(p=>z>=p.start&&z<p.end);
+function course(s,n) {
+  const a=Math.max(0,s),d=challenge(n),t=a/(340-229*d);
+  const phase=.79*(n-1);
+  const turns=(58-9*d)*Math.sin(t+phase)+
+    (12-6*d)*Math.sin(1.93*t+.4*phase)+24*Math.sin(.39*t+.64);
+  return smooth(0,400,a)*turns;
+}
+function land(x,z) {
+  return 61+3.6*Math.sin(z*.009+x*.016)+4.2*Math.cos(x*.009-z*.006)+2*Math.sin(x*.043+z*.018);
+}
+function profile(z,canyon=canyonAt(z)) {
+  const s=canyon?z-canyon.start:-2000;
+  const mouthDistance=canyon?Math.min(s,canyon.end-z):Infinity;
+  const cut=canyon?smooth(0,RAMP_LENGTH,mouthDistance):0;
+  // Straighten the final approach so a banked wing can clear the river opening.
+  const remaining=canyon?canyon.end-z:Infinity;
+  const travel=remaining<300?canyon.end-canyon.start-150-remaining*remaining/600:s;
+  const center=canyon?course(travel,canyon.level):0;
+  const foot=mix(61,61-17*difficulty(canyon?.level??1),cut)+3.3*Math.sin(s*.011)+2.4*Math.cos(s*.019);
+  const channelZ=remaining<180?canyon.end-90-remaining*remaining/360:z;
+  const river=center+7*Math.sin(channelZ*.016)+3.4*Math.cos(channelZ*.027);
+  return {s,cut,center,foot,river,mouthDistance,riverWidth:10+2*Math.sin(z*.023),water:-46+1.2*Math.sin(z*.011)};
+}
+function rimOffset(p,z,sign) {
+  return p.foot+2.8*Math.sin(z*.024+sign)+26+5*Math.sin(z*.033+sign)+3*Math.cos(z*.084+sign);
+}
+function rimHeight(canyon,z) {
+  const p=profile(z,canyon);
+  return Math.min(...[-1,1].map(sign=>land(p.center+sign*rimOffset(p,z,sign),z)+4));
+}
+function terrainRow(z,canyon=canyonAt(z)) {
+  const key=z*2+Number(Boolean(canyon));
+  if(rows.has(key)) return rows.get(key);
+  // At each mouth the adjoining rows share their lateral grid. Only the river channel has a face.
+  const section=canyon||canyons.find(c=>z===c.start||z===c.end);
+  const p=profile(z,section||null),row=[];
+  const cut=canyon?p.cut:0;
+  const mouth=canyon&&(z===canyon.start?canyon.inlet:z===canyon.end?canyon.outlet:null);
+  const mouthSection=mouth?tunnelProfile(mouth,z):null;
+  const portalBlend=section?1-smooth(0,145,p.mouthDistance):0;
+  for(const sign of [-1,1]) {
+    const side=[];
+    const foot=p.foot+2.8*Math.sin(z*.024+sign);
+    const rim=rimOffset(p,z,sign);
+    const edge=p.center+sign*rim;
+    let previous=foot-1;
+    const bands=[0,.12,.24,.38,.51,.64,.76,.86,.94,1];
+    for(const [i,t] of bands.entries()) {
+      const wiggle=(3.6*Math.cos(t*13+z*.029+sign)+2*Math.sin(t*23-z*.043))*Math.sin(Math.PI*t);
+      const distance=clamp(mix(foot,rim,t**1.12)+wiggle,previous+.5,rim-(bands.length-i-1)*.5);
+      previous=distance;
+      const x=p.center+sign*distance;
+      const y=mix(-39,land(edge,z)+4,t)+2.2*Math.sin(z*.035+t*25)*Math.sin(Math.PI*t);
+      side.push([x,mix(land(x,z),y,cut),z]);
+    }
+    for(const d of [13,28,50,78,115,165,235,340,480,660,910,1240,1700,2400,3400,5100]) {
+      const x=edge+sign*d;
+      side.push([x,land(x,z)+cut*4*Math.exp(-d*.10),z]);
+    }
+    if(sign<0) row.push(...side.reverse());
+    else {
+      const left=row[row.length-1][0],right=side[0][0];
+      // Both sides of the seam use the same grid as the tunnel's narrow opening.
+      const channel=Math.min(mix(CAVE_WIDTH,CAVE_MOUTH_WIDTH,portalBlend),p.river-left-2,right-p.river-2);
+      const a=p.river-channel,b=p.river+channel;
+      for(let i=1;i<32;i++) {
+        const x=i<4?mix(left,a,i/4):i<=28?mix(a,b,(i-4)/24):mix(b,right,(i-28)/4);
+        const u=(x-p.river)/channel,offset=Math.abs(x-p.river);
+        const y=p.water-4+9*smooth(5,14,offset)+2.2*Math.sin(x*.24+z*.084)*Math.cos(z*.047);
+        const bank=mix(land(x,z),y,cut);
+        const ramp=1-cut;
+        const inner=mix(p.riverWidth+1,mix(20,16,portalBlend),ramp);
+        const outer=mix(p.riverWidth+11,mix(33,30,portalBlend),ramp);
+        const creek=1-smooth(inner,outer,offset);
+        const trench=Math.max(creek,portalBlend*(1-smooth(1,1.57,Math.abs(u))));
+        const pipeFloor=mouthSection?tunnelHeight(mouthSection,u,tunnelFloor)
+          :p.water-4+7*smooth(.13,.53,Math.abs(u))-.7*creek;
+        row.push([x,canyon?mix(bank,mix(y,pipeFloor,portalBlend),trench):bank,z]);
+      }
+      row.push(...side);
+    }
+  }
+  rows.set(key,row);
+  return row;
+}
+function ground(x,z) {
+  // Sample the same split triangles that are sent to WebGL.
+  const base=Math.floor(z/STEP)*STEP,t=(z-base)/STEP;
+  const canyon=canyonAt(base+STEP/2)||null;
+  const a=terrainRow(base,canyon),b=terrainRow(base+STEP,canyon);
+  function edge(i,j) {return mix(a[i][0],b[j][0],t);}
+  let lo=0,hi=a.length-1;
+  while(hi-lo>1) {const m=(lo+hi)>>1;if(x<edge(m,m))hi=m;else lo=m;}
+  const mid=edge(lo,hi);
+  const j=x<mid?lo:hi;
+  const left=x<mid?edge(lo,lo):mid,right=x<mid?mid:edge(hi,hi);
+  const middleY=mix(a[lo][1],b[hi][1],t);
+  const edgeY=mix(a[j][1],b[j][1],t);
+  const f=clamp((x-left)/(right-left||1),0,1);
+  return x<mid?mix(edgeY,middleY,f):mix(middleY,edgeY,f);
+}
+function surface(x,z,p=profile(z)) {
+  const height=ground(x,z);
+  return canyonAt(z)&&Math.abs(x-p.river)<p.riverWidth?Math.max(height,p.water):height;
+}
+function tunnelProfile(p,z) {
+  const s=z-p.start,length=p.end-p.start,t=clamp(s/length,0,1);
+  const d=difficulty(p.level);
+  const edge=p.kind==='spring'?length-s:p.kind==='outlet'?s:Math.min(s,length-s);
+  const flare=smooth(0,135,edge);
+  const deep=p.kind==='cave'?smooth(0,420,s)*smooth(0,420,length-s):0;
+  const k=challenge(p.level),gap=spacing(p.level);
+  const turn=s/(249-157*k)+p.level*.83;
+  const sway=(34+11*k)*Math.sin(turn)+8*Math.sin(1.88*turn+.5);
+  // The river plunges much farther than the required flight path. Keep
+  // the roof overhead so the pilot can see the low hoop and the far lip.
+  const index=(s-480)/gap;
+  const pit=2+4*Math.max(0,Math.round((index-2)/4));
+  const delta=index-pit;
+  const abyss=p.kind==='cave'&&pit<p.count-1?
+    smooth(-.96,-.24,delta)*(1-smooth(.31,.89,delta)):0;
+  const plunge=abyss*(126+54*k);
+  const roll=((17+7*k)*Math.sin(turn*.82)+7*Math.sin(turn*1.45))*
+    (pit<p.count-1?smooth(1,1.92,Math.abs(delta)):1);
+  const shelf=mix(p.from.water,p.to.water,t)+(-84+roll)*deep;
+  return {
+    center:mix(p.from.river,p.to.river,smooth(0,1,t))+sway*deep,
+    water:shelf-plunge,shelf,abyss,
+    width:mix(mix(CAVE_MOUTH_WIDTH,CAVE_WIDTH,flare),59-6*k+3*Math.sin(s*.017),deep)+abyss*10,
+    height:mix(mix(CAVE_MOUTH_HEIGHT,CAVE_HEIGHT,flare),105+5*Math.sin(s*.013),deep)+plunge,
+    riverWidth:mix(mix(p.from.riverWidth,p.to.riverWidth,t),12,deep),ridge:Math.sin(s*.041),z
+  };
+}
+function tunnelFloor(p,u) {
+  return p.water-4+7*smooth(.13,.53,Math.abs(u))+p.ridge*Math.sin(u*21)*1.25;
+}
+function tunnelCeiling(p,u) {
+  const arch=Math.sqrt(Math.max(0,1-u*u));
+  return tunnelFloor(p,u)+p.height*arch*(1+.056*Math.sin(u*17+p.ridge));
+}
+function tunnelHeight(p,u,height) {
+  const sample=clamp((u+1)*12,0,24),left=Math.min(23,Math.floor(sample));
+  return mix(height(p,left/12-1),height(p,(left+1)/12-1),sample-left);
+}
+function caveContact(p,x,y,r) {
+  if(Math.abs(x-p.center)+r>=p.width)return true;
+  const left=(x-r-p.center)/p.width,right=(x+r-p.center)/p.width,middle=(left+right)/2;
+  const floor=Math.max(...[left,middle,right].map(u=>tunnelHeight(p,u,tunnelFloor)));
+  const ceiling=Math.min(...[left,middle,right].map(u=>tunnelHeight(p,u,tunnelCeiling)));
+  return y-r<=floor||y+r>=ceiling||(Math.abs(x-p.center)<=p.riverWidth&&y-r<=p.water);
+}
+function passage(kind,n,start,end,from,to=from) {
+  return {kind,level:n,start,end,from,to};
+}
+function populateHoops(section,first,pointAt) {
+  const n=section.level,rng=random(seed^(n*173597)),gap=spacing(n),d=difficulty(n);
+  const cave=section.kind==='cave',time=gap/speed(n),radius=RADIUS+TUBE;
+  section.hoops=[];
+  let side=rng()<.5?-1:1;
+  for(let i=0;i<hoopsPerLevel;i++){
+    const z=first+i*gap,[cx,cy]=pointAt(z),last=section.hoops.at(-1);
+    if(rng()<.76)side=-side;
+    const xLimit=cave?10+2*d:22-5*d;
+    const offset=side*mix(.40,1,rng())*xLimit;
+    const ceiling=cave?cy+7:rimHeight(section,z)+radius-1;
+    const heights=[-12,16,43,ceiling-5];
+    const band=i===0?1+Math.floor(rng()*2):(i+Math.floor(i/4))%4;
+    const targetY=cave?cy+(rng()-.5)*11:heights[band]+(rng()-.5)*11;
+    const low=cave?cy-7:-10;
+    const up=climbRate(n)*(time-.23)*.81;
+    const y=last?clamp(clamp(targetY,low,ceiling),last[1]-up,last[1]+up):clamp(targetY,low,ceiling);
+    // A higher hoop has more room out toward the rim; keep low hoops over the channel.
+    const allowed=cave?xLimit:mix(xLimit*.64,xLimit,smooth(-10,40,y));
+    const reach=sideRate(n)*(time-.20)*.89;
+    const left=last?Math.max(cx-allowed,last[0]-reach):cx-allowed;
+    const right=last?Math.min(cx+allowed,last[0]+reach):cx+allowed;
+    const x=clamp(clamp(cx+offset,left,right),cx-allowed,cx+allowed);
+    const hoop=[x,y,z];
+    hoop.result=0;
+    section.hoops.push(hoop);
+  }
+}
+function makeCanyon(n,start) {
+  const canyon={kind:'canyon',level:n,start,end:Infinity};
+  populateHoops(canyon,start+630,z=>[course(z-start,n),10]);
+  canyon.end=align(canyon.hoops.at(-1)[2]+Math.max(600,speed(n)*5.3));
+  const first=profile(start,canyon),last=profile(canyon.end,canyon);
+  canyon.inlet=passage('spring',n,start-240,start,first);
+  canyon.outlet=passage('outlet',n,canyon.end,canyon.end+348,last);
+  // The whole post sits on the desert lip, left of the outgoing channel.
+  canyon.signs=[
+    {text:[`Level ${n}!`],x:-26,z:start-132},
+    {text:[`Level ${n} -`,'Complete!'],x:last.center-32,z:canyon.end+2}
+  ];
+  canyons.push(canyon);
+  passages.push(canyon.inlet,canyon.outlet);
+  return canyon;
+}
+function makeCave(canyon) {
+  const n=canyon.level+1,start=canyon.end,first=start+480;
+  const end=align(first+(hoopsPerLevel-1)*spacing(n)+444);
+  canyons=canyons.filter(c=>c!==nextCanyon);
+  passages=passages.filter(p=>p!==canyon.outlet&&p!==nextCanyon.inlet&&p!==nextCanyon.outlet);
+  nextCanyon=makeCanyon(n+1,end);
+  const cave=passage('cave',n,start,end,canyon.outlet.from,nextCanyon.inlet.to);
+  cave.count=hoopsPerLevel;
+  passages=passages.filter(p=>p!==nextCanyon.inlet);
+  passages.push(cave);
+  canyon.outlet=cave;nextCanyon.inlet=cave;
+  populateHoops(cave,first,z=>{
+    const p=tunnelProfile(cave,z);
+    const down=p.abyss*(63+12*challenge(n));
+    return [p.center,p.shelf+50-down];
+  });
+  cave.signs=[placeCaveSign(cave,end-387,1,[`Level ${n} -`,'Complete!'])];
+  nextCanyon.signs[0]=placeCaveSign(cave,end-246,-1,[`Level ${n+1}!`]);
+  clearTerrain(start);
+  return cave;
+}
+function boulder(mesh,x,y,z,w,h,depth,rng,mesa) {
+  const first=mesh.data.length;
+  const phase=rng()*TAU,count=8;
+  const shape=Array.from({length:count},()=>.78+rng()*.38);
+  const tiers=mesa?[[0,1],[.11,.91],[.41,.69],[.47,.57],[.83,.50],[1,.40]]
+    :[[-.14,.75],[.25,1],[.79,.66],[1,.23]];
+  const color=[mesa?.96:.76,0,0];
+  let previous;
+  for(const [e,r] of tiers) {
+    const row=shape.map((f,i)=>{
+      const a=phase+i*TAU/count;
+      return [x+w*(Math.cos(a)*r*f+e*.11),y+h*e+Math.sin(i*4)*h*.055*e,z+Math.sin(a)*depth*r*f];
+    });
+    if(previous) for(let i=0;i<count;i++) {
+      const j=(i+1)%count;mesh.quad(previous[i],row[i],row[j],previous[j],color);
+    }
+    previous=row;
+  }
+  for(let i=1;i<count-1;i++) mesh.tri(previous[0],previous[i+1],previous[i],color);
+  return rockCollider(mesh.data,first);
+}
+function rockCollider(data,first) {
+  // The collider uses the same faces as the visible rock.
+  const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],faces=[];
+  for(let i=first;i<data.length;i+=27){
+    const normal=data.slice(i+3,i+6);
+    if(!normal.some(Boolean))continue;
+    const face=[];
+    for(let j=i;j<i+27;j+=9){
+      const vertex=data.slice(j,j+3);
+      face.push(vertex);
+      for(let k=0;k<3;k++){
+        min[k]=Math.min(min[k],vertex[k]);
+        max[k]=Math.max(max[k],vertex[k]);
+      }
+    }
+    face.push(normal);
+    faces.push(face);
+  }
+  return {min,max,faces};
+}
+function stalk(mesh,a,b,r,color) {
+  const axis=unit(sub(b,a)),right=unit(cross(axis,[0,0,1])),up=cross(axis,right);
+  for(let i=0;i<6;i++) {
+    const offset=j=>add(mul(right,r*Math.cos(j*TAU/6)),mul(up,r*Math.sin(j*TAU/6)));
+    const p=offset(i),q=offset(i+1);
+    mesh.quad(add(a,p),add(a,q),add(b,mul(q,.64)),add(b,mul(p,.64)),color);
+    mesh.tri(add(b,mul(p,.64)),add(b,mul(q,.64)),b,color);
+  }
+}
+function addWater(mesh,a,b) {
+  const point=(row,u)=>[row.center+u*row.width,row.water,row.z];
+  for(let i=0;i<6;i++){
+    const l=i/3-1,r=(i+1)/3-1;
+    const j=mesh.data.length;
+    mesh.quad(point(a,l),point(b,l),point(b,r),point(a,r),[.5,0,0]);
+    for(const [k,u] of [l,l,r,l,r,r].entries())mesh.data[j+k*9+6]=.5+.5*u;
+  }
+}
+function addTunnel(rock,water,a,b) {
+  const point=(p,u,height)=>[p.center+p.width*u,height(p,u),p.z];
+  for(let i=0;i<24;i++){
+    const l=i/12-1,r=(i+1)/12-1;
+    const color=[.84+.10*Math.sin(i*2.7+a.z*.037),0,0];
+    rock.quad(point(a,l,tunnelFloor),point(b,l,tunnelFloor),point(b,r,tunnelFloor),point(a,r,tunnelFloor),color);
+    rock.quad(point(a,l,tunnelCeiling),point(a,r,tunnelCeiling),point(b,r,tunnelCeiling),point(b,l,tunnelCeiling),color);
+  }
+  addWater(water,{...a,width:a.riverWidth},{...b,width:b.riverWidth});
+}
+function addPortal(mesh,canyon,z,pipe) {
+  const first=mesh.data.length,row=terrainRow(z,canyon),p=tunnelProfile(pipe,z);
+  const desert=terrainRow(z,null);
+  const face=row.map(([x,terrain],i)=>{
+    const u=(x-p.center)/p.width,top=desert[i][1];
+    const roof=Math.abs(u)<=1.000001?tunnelHeight(p,u,tunnelCeiling):terrain;
+    return {top:[x,top,z],bottom:[x,Math.min(top,Math.max(roof,terrain)),z]};
+  });
+  for(let i=1;i<face.length;i++){
+    const a=face[i-1],b=face[i];
+    if(a.bottom[1]===a.top[1]&&b.bottom[1]===b.top[1])continue;
+    const color=[.85+.08*Math.sin(i*2.7+z),0,0];
+    if(z===canyon.start)mesh.quad(b.bottom,b.top,a.top,a.bottom,color);
+    else mesh.quad(a.bottom,a.top,b.top,b.bottom,color);
+  }
+  return rockCollider(mesh.data,first);
+}
+function addCap(mesh,p) {
+  for(let i=0;i<24;i++){
+    const a=i/12-1,b=(i+1)/12-1;
+    const point=(u,height)=>[p.center+p.width*u,height(p,u),p.z];
+    mesh.quad(point(a,tunnelFloor),point(a,tunnelCeiling),point(b,tunnelCeiling),point(b,tunnelFloor),[.71,0,0]);
+  }
+}
+function box(mesh,x,y,z,w,h,d,color) {
+  const p=(a,b,c)=>[x+a*w/2,y+b*h,z+c*d/2];
+  const a=p(-1,0,-1),b=p(1,0,-1),c=p(1,1,-1),e=p(-1,1,-1);
+  const f=p(-1,0,1),g=p(1,0,1),j=p(1,1,1),k=p(-1,1,1);
+  mesh.quad(a,e,c,b,color);mesh.quad(g,j,k,f,color);
+  mesh.quad(f,k,e,a,color);mesh.quad(b,c,j,g,color);
+  mesh.quad(e,k,j,c,color);mesh.quad(a,b,g,f,color);
+}
+const signFont={
+  L:'100/100/100/100/111',e:'000/111/111/100/111',v:'000/101/101/101/010',l:'110/010/010/010/011',
+  C:'111/100/100/100/111',o:'000/111/101/101/111',m:'00000/11111/10101/10101/10101',
+  p:'000/111/101/111/100',t:'010/111/010/010/011','-':'000/000/111/000/000','!':'010/010/010/000/010',
+  0:'111/101/101/101/111',1:'010/110/010/010/111',2:'111/001/111/100/111',
+  3:'111/001/111/001/111',4:'101/101/111/001/001',5:'111/100/111/001/111',
+  6:'111/100/111/101/111',7:'111/001/010/010/010',8:'111/101/111/101/111',9:'111/101/111/001/111'
+};
+function signWidth(text) {
+  return Array.from(text,c=>c===' '?3:signFont[c].split('/')[0].length+1).reduce((a,b)=>a+b,0)-1;
+}
+function signLayout(text,tunnel) {
+  const glyphs=Math.max(...text.map(signWidth)),compact=tunnel||text.length>1;
+  const size=compact?Math.min(1.16,(tunnel?21:26)/glyphs):1.38;
+  const spacing=5*size+3,width=glyphs*size+(compact?6:9),height=text.length*spacing+4;
+  return {size,spacing,width,height};
+}
+function placeCaveSign(tunnel,z,side,text) {
+  const {width,height}=signLayout(text,tunnel);
+  // Choose a shoulder where the whole sign fits in the vault along its entire front face.
+  for(let i=0;i<8;i++){
+    const at=z-i*STEP,p=tunnelProfile(tunnel,at);
+    const x=p.center+side*(14+width/2);
+    const floor=tunnelHeight(p,(x-p.center)/p.width,tunnelFloor);
+    const samples=[at-1.5,at,at+1.5].map(at=>tunnelProfile(tunnel,at));
+    const fits=samples.every(q=>[x-width/2,x,x+width/2].every(edge=>{
+      const u=(edge-q.center)/q.width;
+      return Math.abs(u)<.98&&tunnelHeight(q,u,tunnelCeiling)>floor+height+8
+        &&tunnelHeight(q,u,tunnelFloor)<floor+5;
+    }));
+    if(fits)return {text,x,z:at,tunnel};
+  }
+  const at=z-96,p=tunnelProfile(tunnel,at);
+  return {text,x:p.center+side*(14+width/2),z:at,tunnel};
+}
+function addSign(wood,letters,sign) {
+  const {x,z,text,tunnel}=sign,first=wood.data.length;
+  const p=tunnel&&tunnelProfile(tunnel,z),groundY=p?tunnelHeight(p,(x-p.center)/p.width,tunnelFloor):ground(x,z);
+  const {size,spacing,width,height}=signLayout(text,tunnel);
+  box(wood,x,groundY-.5,z,3,9,3,[.29,.17,.085]);
+  box(wood,x,groundY+6,z,width,height,2.5,[.30,.18,.12]);
+  const front=z-1.32,col=[1,.88,.64];
+  text.forEach((line,i)=>{
+    let left=x-signWidth(line)*size/2;
+    const top=groundY+6+height-3-i*spacing;
+    for(const c of line){
+      if(c===' '){left+=3*size;continue;}
+      const glyph=signFont[c].split('/');
+      glyph.forEach((row,r)=>Array.from(row).forEach((mark,j)=>{
+        if(mark==='0')return;
+        const a=left+j*size,b=top-r*size;
+        letters.quad([a,b-size,front],[a,b,front],[a+size,b,front],[a+size,b-size,front],col);
+      }));
+      left+=(glyph[0].length+1)*size;
+    }
+  });
+  return rockCollider(wood.data,first);
+}
+function makeChunk(index) {
+  const rock=new Mesh(),water=new Mesh(),plant=new Mesh(),caveRock=new Mesh();
+  const fungi=new Mesh(),wood=new Mesh(),letters=new Mesh(),objects=[],rocks=[],lights=[];
+  const start=index*CHUNK,rng=random(index^19302711);
+  for(let z=start;z<start+CHUNK;z+=STEP) {
+    const canyon=canyonAt(z+STEP/2)||null,tunnel=tunnelAt(z+STEP/2);
+    const a=terrainRow(z,canyon),b=terrainRow(z+STEP,canyon);
+    function slopes(row){
+      const left=row[16],right=row[row.length-17];
+      const cut=canyon?profile(row[0][2],canyon).cut:0;
+      return row.map(([x,y],i)=>[
+        x>left[0]?clamp((left[1]-y)/(x-left[0]),0,4):0,
+        x<right[0]?clamp((right[1]-y)/(right[0]-x),0,4):0,
+        // Blend through the actual cliff bands, including the rounded rim and foot.
+        2+smooth(.06,.65,cut)*smooth(15,18,Math.min(i,row.length-1-i))*
+          (1-smooth(24,27,Math.min(i,row.length-1-i)))
+      ]);
+    }
+    const nearRim=slopes(a),farRim=slopes(b);
+    for(let i=0;i<a.length-1;i++) {
+      const color=[.91,0,0];
+      const j=rock.data.length;
+      rock.quad(a[i],b[i],b[i+1],a[i+1],color);
+      const values=[nearRim[i],farRim[i],farRim[i+1],nearRim[i],farRim[i+1],nearRim[i+1]];
+      for(let k=0;k<6;k++){
+        rock.data[j+9*k+6]=values[k][2];
+        rock.data[j+9*k+7]=values[k][0];
+        rock.data[j+9*k+8]=values[k][1];
+      }
+    }
+    if(canyon) {
+      const riverAt=zz=>{const p=profile(zz,canyon);return {center:p.river,water:p.water,width:p.riverWidth,z:zz};};
+      addWater(water,riverAt(z),riverAt(z+STEP));
+    }
+    if(tunnel)addTunnel(caveRock,water,tunnelProfile(tunnel,z),tunnelProfile(tunnel,z+STEP));
+  }
+  const inChunk=z=>z>=start&&z<start+CHUNK;
+  for(const canyon of canyons){
+    if(inChunk(canyon.start))rocks.push(addPortal(rock,canyon,canyon.start,canyon.inlet));
+    if(inChunk(canyon.end))rocks.push(addPortal(rock,canyon,canyon.end,canyon.outlet));
+    for(const sign of canyon.signs)if(inChunk(sign.z))rocks.push(addSign(wood,letters,sign));
+  }
+  for(const p of passages){
+    if(p.kind==='spring'&&inChunk(p.start))addCap(caveRock,tunnelProfile(p,p.start));
+    if(p.kind==='outlet'&&inChunk(p.end))addCap(caveRock,tunnelProfile(p,p.end));
+    if(p.kind!=='cave')continue;
+    for(const sign of p.signs)if(inChunk(sign.z))rocks.push(addSign(wood,letters,sign));
+    const z=start+56+(index%5+5)%5*17;
+    if(z<p.start+145||z>p.end-138||index%2!==0)continue;
+    const q=tunnelProfile(p,z),u=index%4===0?-.75:.75,x=q.center+u*q.width,y=tunnelFloor(q,u);
+    for(let i=-2;i<=2;i++){
+      const foot=[x+i*2.1,y-.4,z+Math.abs(i)*1.6];
+      const tip=add(foot,[i*.55,6-Math.abs(i),1.4]);
+      stalk(fungi,foot,tip,.72,[.15,.67,.46]);
+      stalk(fungi,add(tip,[0,-.8,0]),add(tip,[0,1.5,0]),1.8,[.41,1,.74]);
+    }
+    lights.push([x,y+5,z]);
+  }
+  for(const side of [-1,1]) {
+    if((index+(side>0?1:0))%3===0) {
+      const z=start+30+rng()*125,x=profile(z).center+side*(290+rng()*250);
+      const w=49+rng()*59,h=32+rng()*63;
+      rocks.push(boulder(rock,x,land(x,z)-7,z,w,h,w*.79,rng,true));
+      rocks.push(boulder(rock,x+side*w,land(x+side*w,z+38)-7,z+38,w*.59,h*.70,w*.71,rng,true));
+    }
+  }
+  for(let i=0;i<8;i++) {
+    const z=start+rng()*CHUNK,p=profile(z),inside=p.cut>.99;
+    const canyon=canyonAt(z);
+    if(canyon&&Math.min(z-canyon.start,canyon.end-z)<64)continue;
+    const x=inside?p.river+(rng()<.5?-1:1)*(14+rng()*18):(rng()<.5?-1:1)*(74+rng()*380);
+    const y=ground(x,z),h=3+rng()*6;
+    if(i%3===0) {
+      rocks.push(boulder(rock,x,y-.4,z,h*.71,h*.53,h*.75,rng,false));
+    } else {
+      const green=[.32+rng()*.11,.48,.24],top=[x,y+h,z];
+      stalk(plant,[x,y-1,z],top,h*.11,green);
+      for(const s of [-1,1]) {
+        const bend=[x+s*h*.25,y+h*(.39+rng()*.23),z];
+        stalk(plant,[x,bend[1]-1,z],bend,h*.077,green);
+        stalk(plant,bend,[bend[0],bend[1]+h*.27,z],h*.077,green);
+      }
+      if(inside) objects.push([x,y+h*.50,z,h*.56]);
+    }
+  }
+  // Draw lettering first so equal 16-bit depths preserve the text under GL_LESS.
+  const pending=[[rock,0],[water,1],[plant,3],[caveRock,5],[fungi,6],[letters,7],[wood,3]]
+    .filter(([mesh])=>mesh.data.length);
+  return {meshes:[],pending,objects,rocks,lights};
+}
+function clearTerrain(from=-Infinity) {
+  const first=Math.floor(from/CHUNK);
+  for(const [index,chunk] of chunks){
+    if(index<first)continue;
+    for(const [mesh] of chunk.meshes)gl.deleteBuffer(mesh.buffer);
+    chunks.delete(index);
+  }
+  for(const key of rows.keys())if(key>=first*CHUNK*2)rows.delete(key);
+}
+function ensureChunk(i) {
+  if(!chunks.has(i)) chunks.set(i,makeChunk(i));
+  return chunks.get(i);
+}
+
+const audio={
+  ctx:null,
+  start(){
+    if(this.ctx){this.ctx.resume().catch(()=>{});return;}
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!Context)return;
+    this.ctx=new Context();
+    const c=this.ctx;
+    this.master=c.createGain();this.master.gain.value=.55;this.master.connect(c.destination);
+    const harmonics=new Float32Array([0,1,.46,.24,.15,.09,.04]);
+    this.motor=c.createOscillator();
+    this.motor.setPeriodicWave(c.createPeriodicWave(new Float32Array(harmonics.length),harmonics));
+    this.motor.frequency.value=55;
+    this.volume=c.createGain();this.volume.gain.value=0;
+    this.motor.connect(this.volume).connect(this.master);this.motor.start();
+
+    this.noise=c.createBuffer(1,c.sampleRate,c.sampleRate);
+    const data=this.noise.getChannelData(0);
+    for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
+    // Each blade passage pulses the filtered rush of air.
+    const air=c.createBufferSource(), chop=c.createGain(), depth=c.createGain();
+    air.buffer=this.noise;air.loop=true;
+    this.propFilter=c.createBiquadFilter();
+    this.propFilter.type='bandpass';
+    this.propFilter.frequency.value=430;this.propFilter.Q.value=.7;
+    this.propBeat=c.createOscillator();this.propBeat.frequency.value=90/Math.PI;
+    this.propVolume=c.createGain();this.propVolume.gain.value=0;
+    chop.gain.value=.62;depth.gain.value=.34;
+    this.propBeat.connect(depth).connect(chop.gain);
+    air.connect(this.propFilter).connect(chop).connect(this.propVolume).connect(this.master);
+    this.propBeat.start();air.start();
+    c.resume().catch(()=>{});
+  },
+  notes(pitches){
+    if(!this.ctx)return;
+    pitches.forEach((f,i)=>{
+      const c=this.ctx,t=c.currentTime+i*.102,o=c.createOscillator(),g=c.createGain();
+      o.frequency.value=f;
+      g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.25,t+.023);
+      g.gain.exponentialRampToValueAtTime(.001,t+.35);
+      o.connect(g).connect(this.master);o.start(t);o.stop(t+.36);
+    });
+  },
+  boom(){
+    if(!this.ctx)return;
+    const c=this.ctx,t=c.currentTime,n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();
+    n.buffer=this.noise;f.type='lowpass';
+    f.frequency.setValueAtTime(1900,t);f.frequency.exponentialRampToValueAtTime(75,t+.68);
+    g.gain.setValueAtTime(1.15,t);g.gain.exponentialRampToValueAtTime(.001,t+.85);
+    n.connect(f).connect(g).connect(this.master);n.start(t);n.stop(t+.86);
+    this.notes([68]);
+  },
+  setPaused(isPaused){
+    if(!this.ctx)return;
+    (isPaused?this.ctx.suspend():this.ctx.resume()).catch(()=>{});
+  },
+  update(){
+    if(!this.ctx)return;
+    const t=this.ctx.currentTime;
+    const running=mode!=='crash'&&mode!=='over';
+    const steering=mode==='flying'&&Boolean(axis(LATERAL_KEYS)||axis(VERTICAL_KEYS));
+    let engineGain=running?(steering?.122:.100):0;
+    let engineHz=47+speed()*.08+(steering?4.5:0);
+    let propGain=running?(steering?.143:.119):0;
+    let propFilterHz=steering?475:430;
+    if(mode==='glide'){
+      const fuel=Math.max(0,1-timer/1.65);
+      const sputter=.12+.88*(.5+.5*Math.cos(TAU*(5.1*timer+.88*timer*timer)))**4;
+      engineGain=.12*fuel*sputter;
+      engineHz=30+30*fuel+5*Math.sin(timer*34);
+      propGain=.031+.088*fuel;
+      propFilterHz=320+110*fuel;
+    }
+    this.volume.gain.setTargetAtTime(engineGain,t,mode==='glide'?.020:.10);
+    this.motor.frequency.setTargetAtTime(engineHz,t,.075);
+    this.propVolume.gain.setTargetAtTime(propGain,t,.10);
+    this.propFilter.frequency.setTargetAtTime(propFilterHz,t,.10);
+    this.propBeat.frequency.setTargetAtTime(propellerSpeed()/Math.PI,t,.075);
+  }
+};
+function message(title='',detail='') {
+  messageTitle=title;messageDetail=detail;
+  showMessage();
+}
+function showMessage() {
+  get('title').textContent=paused?'Paused':messageTitle;
+  get('detail').textContent=paused?'':messageDetail;
+  get('message').hidden=!paused&&!messageTitle;
+}
+function change(next) {if(next==='crash'||next==='ready')resetTouch();mode=next;timer=0;}
+function hud(){
+  get('planes').textContent=planes;get('level').textContent=level;get('hoops').textContent=hoopsPerLevel-passed;
+}
+function resetHoops() {
+  passed=0;entered=null;lastHoopPass=-Infinity;
+  for(const hoop of hoops)hoop.result=0;
+  hud();
+}
+function activate(section) {
+  lightingFrom=route?paletteFor(route):null;
+  lightingStart=route?.kind==='cave'?section.start-105:plane.z;
+  lightingLength=route?.kind==='cave'?265:section.kind==='cave'?165:DESERT_GAP*.82;
+  route=section;level=section.level;hoops=section.hoops;
+  resetHoops();
+  if(section.kind==='canyon'){
+    nextCanyon=makeCanyon(level+1,section.end+DESERT_GAP);
+    clearTerrain(nextCanyon.inlet.start);
+    canyons=canyons.filter(c=>c.end>=plane.z-650);
+    passages=passages.filter(p=>p.end>=plane.z-650);
+  }
+}
+function restartRoute() {
+  const cave=route.kind==='cave',z=route.start+(cave?108:-480);
+  const p=cave?tunnelProfile(route,z):null;
+  plane={x:p?p.center:0,y:p?p.water+p.height*.52:96,z,bank:0,pitch:0};
+  vx=vy=0;particles=[];lightingFrom=null;
+  resetHoops();
+  change('flying');message();
+}
+function newGame() {
+  level=startingLevel;planes=3;seed=(Math.random()*4294967296)>>>0;
+  plane={x:0,y:96,z:0,bank:0,pitch:0};vx=vy=0;particles=[];
+  route=nextCanyon=lightingFrom=null;canyons=[];passages=[];hoops=[];
+  clearTerrain();resetHoops();
+  change('ready');message(`Level ${level}. Ready?`);
+}
+function launch() {
+  if(mode==='over'){newGame();return;}
+  if(mode!=='ready')return;
+  clearTerrain();
+  activate(makeCanyon(level,align(plane.z+540)));
+  change('flying');message();
+}
+
+const hull=[
+  [0,0,-8,1.10],[0,0,-6,1.18],[0,0,-4,1.39],[0,0,-2,1.56],[0,0,0,1.90],
+  [0,0,2.5,1.94],[0,0,5,1.75],[0,0,6.8,1.06],[0,1.7,.2,1.54],[0,1.5,2.7,1.06],
+  [0,1.30,-7.55,1.49],[0,2.61,-7.87,.78]
+];
+for(const s of [-1,1]){
+  for(const x of [2.4,4.2,6,7.8,8.75]) {
+    hull.push([s*x,.28,.80,1.35],[s*x,.28,-.95,1.33]);
+  }
+  hull.push([s*1.2,.43,-7.18,1.39],[s*2.8,.53,-7.50,1.08]);
+}
+for(const y of [-2.36,-1.2,0,1.2,2.36])hull.push([0,y,7.44,.67]);
+const hullReach=Math.max(...hull.map(([x,y,z,r])=>Math.hypot(x,y,z)+r));
+
+function burst(x,y,z,crash){
+  for(let i=0;i<(crash?72:20);i++){
+    const a=Math.random()*TAU,rad=crash?Math.random()*3:RADIUS;
+    const v=crash?15+Math.random()*47:6+Math.random()*12;
+    const life=(crash?.45:.24)+Math.random()*(crash?1.0:.37);
+    particles.push({x:x+Math.cos(a)*rad,y:y+Math.sin(a)*rad,z,
+      dx:Math.cos(a)*v,dy:Math.sin(a)*v+(crash?9:0),dz:15+Math.random()*33,
+      life,max:life,shape:crash?i%3:0,size:crash?1.1+Math.random()*3.5:.55+Math.random()*.65});
+  }
+}
+function crash(){
+  planes--;hud();burst(plane.x,plane.y,plane.z,true);audio.boom();change('crash');
+}
+function startGlide() {
+  glideY=plane.y;
+  const landingZ=plane.z+speed()*GLIDE_TIME,p=profile(landingZ);
+  const landingX=p.center+clamp(plane.x-p.center,18-p.foot,p.foot-18);
+  const pipe=route.kind==='cave'?tunnelProfile(route,Math.min(landingZ,route.end)):null;
+  const bottom=pipe?pipe.water:surface(landingX,landingZ,p);
+  glideSink=Math.max(.5,glideY-bottom-1.8);
+  change('glide');
+}
+function overlapsRock([x,y,z],r,{min,max}) {
+  return x+r>=min[0]&&x-r<=max[0]&&y+r>=min[1]&&y-r<=max[1]&&z+r>=min[2]&&z-r<=max[2];
+}
+function reachesEdge(offset,edge,radiusSquared) {
+  const along=clamp(dot(offset,edge)/dot(edge,edge),0,1);
+  const delta=sub(offset,mul(edge,along));
+  return dot(delta,delta)<=radiusSquared;
+}
+function touchesRockFace(point,radius,[a,b,c,normal]) {
+  const ap=sub(point,a);
+  if(Math.abs(dot(ap,normal))>radius)return false;
+  const bp=sub(point,b),cp=sub(point,c);
+  const ab=sub(b,a),bc=sub(c,b),ca=sub(a,c);
+  // The signed edge tests also work on the sphere center projected onto the face.
+  if(dot(cross(ab,ap),normal)>=0&&dot(cross(bc,bp),normal)>=0&&dot(cross(ca,cp),normal)>=0)return true;
+  const radiusSquared=radius*radius;
+  return reachesEdge(ap,ab,radiusSquared)||reachesEdge(bp,bc,radiusSquared)||reachesEdge(cp,ca,radiusSquared);
+}
+function collide(target) {
+  const m=matrix(plane.bank,plane.pitch);
+  const index=Math.floor(plane.z/CHUNK);
+  const nearby=[ensureChunk(index-1),ensureChunk(index),ensureChunk(index+1)];
+  const objects=nearby.flatMap(chunk=>chunk.objects);
+  const center=[plane.x,plane.y,plane.z];
+  const rocks=nearby.flatMap(chunk=>chunk.rocks).filter(rock=>overlapsRock(center,hullReach,rock));
+  for(const [a,b,c,r] of hull){
+    const x=plane.x+m[0]*a+m[3]*b+m[6]*c;
+    const y=plane.y+m[1]*a+m[4]*b+m[7]*c;
+    const z=plane.z+m[2]*a+m[5]*b+m[8]*c;
+    const tunnel=tunnelAt(z),groundY=surface(x,z);
+    if(tunnel&&y<groundY){
+      const p=tunnelProfile(tunnel,z);
+      if(caveContact(p,x,y,r))return true;
+    } else {
+      if(y-r<=groundY)return true;
+      for(const [dx,dz] of [[r,0],[-r,0],[0,r],[0,-r]]) {
+        if(canyonAt(z+dz)===canyonAt(z)&&y<=ground(x+dx,z+dz))return true;
+      }
+    }
+    for(const [ox,oy,oz,k] of objects) {
+      if(Math.abs(z-oz)<r+k&&Math.hypot(x-ox,y-oy,z-oz)<r+k)return true;
+    }
+    if(rocks.length){
+      const point=[x,y,z];
+      for(const rock of rocks){
+        if(overlapsRock(point,r,rock)&&rock.faces.some(face=>touchesRockFace(point,r,face)))return true;
+      }
+    }
+    if(target&&Math.abs(z-target[2])<TUBE+r &&
+      Math.hypot(Math.hypot(x-target[0],y-target[1])-RADIUS,z-target[2])<=TUBE+r)return true;
+  }
+  return false;
+}
+// A drag adds travel, not a persistent heading. Resting a thumb stops the
+// plane. A short queue lets a fast flick finish after the finger lifts.
+const touch={id:null,x:0,y:0,dx:0,dy:0,moved:false,started:0};
+function resetTouch(){
+  touch.id=null;touch.dx=touch.dy=0;
+}
+function resumeFlight(){
+  paused=false;syncPause();showMessage();
+}
+function beginTouch(e){
+  if(e.pointerType==='mouse'||touch.id!==null||settings.open)return;
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const wasPaused=paused;
+  if(wasPaused)resumeFlight();
+  resetTouch();
+  touch.id=e.pointerId;touch.x=e.clientX;touch.y=e.clientY;
+  touch.started=e.timeStamp;touch.moved=false;
+  touch.action=wasPaused||mode==='ready'||mode==='over';
+  if(!wasPaused&&(mode==='ready'||mode==='over')){
+    audio.start();
+    if(mode==='over')newGame();
+    launch();
+  }
+}
+function dragTouch(e){
+  if(e.pointerId!==touch.id)return;
+  const dx=e.clientX-touch.x,dy=touch.y-e.clientY;
+  if(!touch.moved&&Math.hypot(dx,dy)<7)return;
+  touch.moved=true;touch.x=e.clientX;touch.y=e.clientY;
+  const reach=clamp(Math.min(canvas.clientWidth,canvas.clientHeight)*.23,70,135);
+  const travel=(queued,delta)=>{
+    if(delta*queued<0&&Math.abs(delta)>1.5)queued=0;
+    return clamp(queued+delta/reach*.55,-.44,.44);
+  };
+  touch.dx=travel(touch.dx,dx);
+  touch.dy=mode==='glide'?0:travel(touch.dy,dy);
+}
+canvas.addEventListener('pointerdown',beginTouch);
+canvas.addEventListener('pointermove',dragTouch);
+canvas.addEventListener('pointerup',e=>{
+  if(e.pointerId!==touch.id)return;
+  // Some mobile browsers unlock audio only on release.
+  if(!paused&&audio.ctx?.state==='suspended')audio.start();
+  dragTouch(e);touch.id=null;
+  if(!touch.action&&!touch.moved&&e.timeStamp-touch.started<320&&
+     (mode==='flying'||mode==='glide')&&!paused){
+    paused=true;held.clear();syncPause();showMessage();
+  }
+});
+for(const name of ['pointercancel','lostpointercapture']){
+  canvas.addEventListener(name,e=>{if(e.pointerId===touch.id)resetTouch();});
+}
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+function axis(keys){
+  const [positive,alternate,negative,other]=keys;
+  const key=Number(held.has(positive)||held.has(alternate))-Number(held.has(negative)||held.has(other));
+  return key||clamp((keys===LATERAL_KEYS?touch.dx:touch.dy)/.045,-1,1);
+}
+function consumeTouch(dt){
+  for(const k of ['dx','dy']){
+    const d=touch[k];
+    touch[k]=Math.abs(d)<.001?0:d-clamp(d/.045,-1,1)*dt;
+  }
+}
+function propellerSpeed() {
+  if(mode==='glide')return 10+80*Math.exp(-timer/.66);
+  return mode==='flying'&&(axis(LATERAL_KEYS)||axis(VERTICAL_KEYS))?98:90;
+}
+function steerSide(dt,ease,maxSpeed) {
+  const x=axis(LATERAL_KEYS);
+  vx=x?mix(vx,x*maxSpeed,ease):0;
+  plane.x+=vx*dt;
+  plane.bank=mix(plane.bank,-x*.57,ease);
+}
+function step(dt) {
+  clock+=dt;timer+=dt;
+  const v=speed();
+  propAngle=(propAngle+propellerSpeed()*dt)%TAU;
+  if(mode==='ready'){
+    plane.z+=v*dt;plane.y=96+1.1*Math.sin(clock*.82);plane.bank=.027*Math.sin(clock*.91);
+    plane.pitch=0;
+  } else if(mode==='flying'){
+    const y=axis(VERTICAL_KEYS)*(invertFlight?-1:1);
+    const ease=1-Math.exp(-(9+6*challenge())*dt);
+    steerSide(dt,ease,sideRate());
+    vy=y?mix(vy,y*climbRate(),ease):0;
+    plane.y+=vy*dt;plane.z+=v*dt;
+    plane.pitch=mix(plane.pitch,-y*.24,ease);
+    const target=hoops[passed];
+    if(collide(target&&Math.abs(plane.z-target[2])<16?target:null)){crash();return;}
+    if(target){
+      const z=target[2];
+      if(plane.z>=z&&entered===null){
+        entered=Math.hypot(plane.x-target[0],plane.y-target[1])<RADIUS-TUBE;
+      }
+      if(plane.z>=z+13){
+        if(!entered){target.result=2;startGlide();return;}
+        target.result=1;entered=null;passed++;lastHoopPass=clock;
+        hud();burst(...target,false);audio.notes([523,784]);
+        if(passed===hoops.length)audio.notes([392,494,587,784]);
+      }
+    }
+    if(passed===hoops.length&&plane.z>=route.end){
+      const pipe=route.outlet&&tunnelProfile(route.outlet,route.end);
+      const inside=pipe&&plane.y<land(plane.x,route.end)&&!caveContact(pipe,plane.x,plane.y,0);
+      activate(inside?makeCave(route):nextCanyon);
+    }
+  } else if(mode==='glide'){
+    const ease=1-Math.exp(-7*dt);
+    steerSide(dt,ease,42);
+    plane.z+=v*dt;
+    plane.y=glideY-glideSink*(timer/GLIDE_TIME)**1.45;
+    const shudder=.075*Math.sin(timer*38)*Math.exp(-timer*2.3);
+    plane.pitch=mix(plane.pitch,.13+shudder,ease);
+    const obstacle=hoops.find((hoop,i)=>i>=passed&&Math.abs(plane.z-hoop[2])<16);
+    if(collide(obstacle))crash();
+  } else if(mode==='crash'&&timer>=1.65){
+    if(planes)restartRoute();
+    else {change('over');message('Game Over',`Level reached: ${level}\nPress any key or tap to play again`);audio.notes([330,262,196,131]);}
+  }
+  consumeTouch(dt);
+  for(const p of particles){
+    p.life-=dt;p.x+=p.dx*dt;p.y+=p.dy*dt;p.z+=p.dz*dt;
+    p.dy-=(p.max>.64?38:12)*dt;
+  }
+  particles=particles.filter(p=>p.life>0);
+}
+
+const CAVE_PALETTE={
+  ...PALETTES[2],haze:[.014,.017,.022],skyMiddle:[.015,.02,.029],skyHigh:[.01,.012,.018],
+  ambientLight:[.19,.20,.23],directLight:[.13,.14,.15],waterTint:[.34,.46,.54]
+};
+function paletteFor(section) {
+  return section.kind==='cave'?CAVE_PALETTE:PALETTES[(section.level-1)%PALETTES.length];
+}
+function lightingPhase() {
+  const current=paletteFor(route||{level});
+  if(route?.kind==='cave'&&passed===hoops.length&&plane.z>route.end-105){
+    return [current,paletteFor(nextCanyon),smooth(route.end-105,route.end+160,plane.z)];
+  }
+  return [lightingFrom||current,current,lightingFrom?smooth(0,lightingLength,plane.z-lightingStart):0];
+}
+function skyBodies([from,to,t],horizon) {
+  const [day,evening,night,morning]=PALETTES;
+  const high=1.35,low=horizon-.29,parked=mix(horizon,1,.30);
+  const off=[0,4];
+  let sun=off,moon=off;
+  if(from===day&&to===evening)sun=[.5,mix(high,parked,t)];
+  else if(from===evening&&to===night){
+    sun=[.5,mix(parked,low,t)];
+    moon=[-.5,mix(low,high,t)];
+  } else if(from===night&&to===morning){
+    moon=[.5,mix(high,low,t)];
+    sun=[-.5,mix(low,parked,t)];
+  } else if(from===morning&&to===day)sun=[-.5,mix(parked,high,t)];
+  else if(to===evening)sun=[.5,parked];
+  else if(to===morning)sun=[-.5,parked];
+  if(to===CAVE_PALETTE)return [...off,...off];
+  return [...sun,...moon];
+}
+function setLighting(shader,colors,[from,to,blend]) {
+  for(const key of colors){
+    const color=from[key];
+    gl.uniform3fv(shader.u[key],blend===0?color:color.map((v,i)=>mix(v,to[key][i],blend)));
+  }
+  gl.uniform1f(shader.u.night,mix(from.night,to.night,blend));
+}
+const hoopEffectData=new Float32Array(HOOP_EFFECT_SLOTS*4);
+function setHoopEffects() {
+  hoopEffectData.fill(0);
+  let slot=0;
+  const cave=route?.kind==='cave',ringSlots=cave?2:HOOP_EFFECT_SLOTS;
+  for(let i=Math.max(0,passed-1);i<hoops.length&&slot<ringSlots;i++){
+    const hoop=hoops[i],ahead=hoop[2]-plane.z;
+    if(ahead>=HOOP_EFFECT_RANGE)break;
+    if(ahead<=-245)continue;
+    const fade=i<passed?1-smooth(0,.72,clock-lastHoopPass):1;
+    const strength=fade*smooth(-245,-140,ahead)*(1-smooth(900,HOOP_EFFECT_RANGE,ahead));
+    if(strength<=0)continue;
+    hoopEffectData.set([...hoop,strength],slot*4);
+    slot++;
+  }
+  if(cave){
+    const i=Math.floor(plane.z/CHUNK);
+    const lights=[i-1,i,i+1].flatMap(n=>ensureChunk(n).lights)
+      .sort((a,b)=>Math.abs(a[2]-plane.z)-Math.abs(b[2]-plane.z));
+    for(const light of lights){
+      if(slot>=HOOP_EFFECT_SLOTS)break;
+      hoopEffectData.set([...light,-1],slot*4);
+      slot++;
+    }
+  }
+  gl.uniform4fv(scene.u['hoopEffects[0]'],hoopEffectData);
+}
+function draw(mesh,material,position=zero,rotation=identity) {
+  if(!mesh)return;
+  const {a,u}=scene;
+  gl.uniform1f(u.material,material);gl.uniform3fv(u.origin,position);
+  gl.uniformMatrix3fv(u.rotation,false,rotation);
+  gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffer);
+  a.forEach((location,i)=>{
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location,3,gl.FLOAT,false,36,i*12);
+  });
+  gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+}
+// Render colour and logarithmic depth together. The river reads a copy taken
+// before water is drawn. Bloom uses a separate quarter-resolution light buffer.
+const quadVS='attribute vec2 point; varying vec2 uv; void main(){uv=.5*point+.5;gl_Position=vec4(point,0,1);}';
+const extract=program(quadVS,`precision highp float;
+varying vec2 uv;
+uniform vec2 pixel;
+uniform sampler2D frameTex;
+void main(){
+  vec3 sum=vec3(0);
+  for(int i=0;i<4;i++){
+    vec2 d=vec2(mod(float(i),2.0),floor(float(i)/2.0))*2.0-1.0;
+    vec3 c=texture2D(frameTex,uv+d*pixel).rgb;
+    sum+=c*smoothstep(.69,1.0,max(c.r,max(c.g,c.b)));
+  }
+  gl_FragColor=vec4(sum*.25,1);
+}`,['point'],['pixel','frameTex']);
+const finish=program(quadVS,`precision highp float;
+varying vec2 uv;
+uniform vec2 pixel;
+uniform sampler2D frameTex,bright;
+uniform float night;
+void main(){
+  vec4 src=texture2D(frameTex,uv);
+  vec3 c=src.rgb;
+  vec2 dx=vec2(pixel.x,0),dy=vec2(0,pixel.y);
+  vec3 l=texture2D(frameTex,uv-dx).rgb,r=texture2D(frameTex,uv+dx).rgb;
+  vec3 b=texture2D(frameTex,uv-dy).rgb,t=texture2D(frameTex,uv+dy).rgb;
+  float gx=length(l-r),gy=length(t-b);
+  c=mix(c,gx>gy?(t+b)*.5:(l+r)*.5,.33*smoothstep(.11,.44,gx+gy));
+  // Keep terrain occlusion in the geometry pass. Quantized depth creates contour bands.
+  vec3 bloom=texture2D(bright,uv).rgb*.10;
+  vec2 dir=vec2(.96,.28);
+  for(int i=0;i<12;i++){
+    float f=float(i)/12.0;
+    vec2 offset=dir*pixel;
+    bloom+=texture2D(bright,uv+offset*(3.0+29.0*f*f)).rgb*(.114-.086*f);
+
+    dir=mat2(-.7374,.6755,-.6755,-.7374)*dir;
+  }
+
+  c+=bloom*(.135+.62*night)*(1.0-c*.74);
+  vec2 q=uv-.5;
+  c=(c-.37)*1.045+.37;
+  c*=1.0-.24*dot(q,q);
+  gl_FragColor=vec4(c,1.0);
+}`,['point'],['pixel','frameTex','bright','night']);
+const target=gl.createFramebuffer(),glowTarget=gl.createFramebuffer(),depthBuffer=gl.createRenderbuffer();
+const frameTex=gl.createTexture(),opaque=gl.createTexture(),bright=gl.createTexture();
+let targetW=0,targetH=0;
+function allocate(tex,w,h){
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+}
+function beginPass(w,h){
+  gl.activeTexture(gl.TEXTURE0);
+  if(w!==targetW||h!==targetH){
+    targetW=w;targetH=h;
+    allocate(frameTex,w,h);allocate(opaque,w,h);allocate(bright,Math.ceil(w/4),Math.ceil(h/4));
+    for(const [fb,tex] of [[glowTarget,bright],[target,frameTex]]){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+    }
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depthBuffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthBuffer);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target);
+  gl.bindTexture(gl.TEXTURE_2D,opaque);
+}
+function composite(w,h,[from,to,t]){
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindBuffer(gl.ARRAY_BUFFER,screen);
+  for(const a of scene.a)gl.disableVertexAttribArray(a);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,frameTex);
+  for(const pass of [extract,finish]){
+    const final=pass===finish;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,final?null:glowTarget);
+    gl.viewport(0,0,final?w:Math.ceil(w/4),final?h:Math.ceil(h/4));
+    gl.useProgram(pass.p);
+    gl.uniform2f(pass.u.pixel,1/w,1/h);gl.uniform1i(pass.u.frameTex,0);
+    if(final){
+      gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,bright);
+      gl.uniform1i(pass.u.bright,1);gl.uniform1f(pass.u.night,mix(from.night,to.night,t));
+    }
+    gl.enableVertexAttribArray(pass.a[0]);gl.vertexAttribPointer(pass.a[0],2,gl.FLOAT,false,0,0);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.disableVertexAttribArray(pass.a[0]);
+  }
+}
+let quality=1;
+function render(){
+  const scale=quality*Math.min(window.devicePixelRatio||1,1.75,Math.sqrt(2600000/(canvas.clientWidth*canvas.clientHeight)));
+  const w=Math.max(1,Math.round(canvas.clientWidth*scale)),h=Math.max(1,Math.round(canvas.clientHeight*scale));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+  beginPass(w,h);gl.viewport(0,0,w,h);
+  const inside=tunnelAt(plane.z)&&plane.y<land(plane.x,plane.z);
+  const eyeZ=plane.z-(inside?34:47);
+  // Fade bend tracking along the ramp. Never compare different sections' centres.
+  const canyon=canyonAt(plane.z);
+  let offset=0;
+  if(canyon){
+    const p=profile(plane.z,canyon);
+    offset=.65*p.cut*(profile(eyeZ,canyon).center-p.center);
+  }
+  let eye=[plane.x+offset,plane.y+(inside?8:15),eyeZ];
+  const pipe=tunnelAt(eyeZ);
+  if(pipe&&plane.y<land(plane.x,plane.z)){
+    const q=tunnelProfile(pipe,eyeZ),u=clamp((plane.x-q.center)/q.width,-.80,.80);
+    eye=[q.center+u*q.width,clamp(plane.y+8,tunnelFloor(q,u)+4,tunnelCeiling(q,u)-4),eyeZ];
+  }
+  const front=unit(sub([plane.x,plane.y+5.5,plane.z+23],eye));
+  const right=unit(cross([0,1,0],front)),up=cross(front,right);
+  const aspect=w/h,zoom=Math.min(1.61,aspect*2.09)/(1+.12*challenge());
+  const lighting=lightingPhase();
+  function camera(shader) {
+    gl.useProgram(shader.p);
+    gl.uniform3fv(shader.u.right,right);gl.uniform3fv(shader.u.up,up);gl.uniform3fv(shader.u.front,front);
+    gl.uniform2f(shader.u.lens,zoom/aspect,zoom);
+  }
+  gl.disable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
+  camera(sky);
+  setLighting(sky,SKY_COLORS,lighting);
+  const horizon=-front[1]*zoom/up[1];
+  gl.uniform4fv(sky.u.bodies,skyBodies(lighting,horizon));
+  gl.bindBuffer(gl.ARRAY_BUFFER,screen);
+  for(const a of scene.a)gl.disableVertexAttribArray(a);
+  gl.enableVertexAttribArray(sky.a[0]);gl.vertexAttribPointer(sky.a[0],2,gl.FLOAT,false,0,0);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+
+  gl.enable(gl.DEPTH_TEST);camera(scene);
+  setLighting(scene,[...SCENE_COLORS,'sunDirection','skyMiddle'],lighting);
+  gl.uniform2f(scene.u.pixel,1/w,1/h);gl.uniform1i(scene.u.landscape,0);
+  const rivers=[];
+  setHoopEffects();
+  gl.uniform3fv(scene.u.eye,eye);gl.uniform1f(scene.u.time,clock);
+  const pos=[plane.x,plane.y,plane.z];
+  gl.uniform3fv(scene.u.aircraft,['crash','over'].includes(mode)?[0,99999,0]:pos);
+  const start=Math.floor((eye[2]-36)/CHUNK),stop=Math.floor((plane.z+FAR)/CHUNK);
+  let built=0;
+  for(let i=start;i<=stop;i++){
+    if(!chunks.has(i)&&built++>=3)break;
+    const chunk=ensureChunk(i);
+    if(chunk.pending){
+      chunk.meshes=chunk.pending.map(([mesh,material])=>[mesh.upload(),material]);
+      chunk.pending=null;
+    }
+    for(const [mesh,material] of chunk.meshes)if(material===1)rivers.push(mesh);else draw(mesh,material);
+  }
+  for(const [i,chunk] of chunks){
+    if(i>=start-1&&i<=stop+1)continue;
+    for(const [mesh] of chunk.meshes)gl.deleteBuffer(mesh.buffer);
+    for(let z=i*CHUNK;z<(i+1)*CHUNK;z+=STEP){rows.delete(z*2);rows.delete(z*2+1);}
+    chunks.delete(i);
+  }
+  for(let i=0;i<hoops.length&&hoops[i][2]<plane.z+FAR;i++){
+    const hoop=hoops[i];
+    if(hoop[2]>=eye[2]-40)draw(rings[hoop.result],4,hoop,matrix(clock*.30+i*.43,0));
+  }
+  if(mode!=='crash'&&mode!=='over'){
+    const m=matrix(plane.bank,plane.pitch);
+    draw(airplane,8,pos,m);draw(propeller,3,pos,matrix(plane.bank+propAngle,plane.pitch));
+  }
+  for(const e of particles){
+    draw(embers[e.shape],e.shape===2?3:2,[e.x,e.y,e.z],
+      matrix(clock*5+e.dx,clock*4,e.size*Math.sqrt(e.life/e.max)));
+  }
+  if(rivers.length){
+    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
+    for(const water of rivers)draw(water,1);
+  }
+  composite(w,h,lighting);
+}
+const frozen=()=>paused||settings.open;
+function syncPause() {
+  resetTouch();
+  previous=undefined;
+  accumulator=0;
+  audio.setPaused(frozen());
+}
+function linkRange(slider,number) {
+  slider.addEventListener('input',()=>{number.value=slider.value;});
+  number.addEventListener('input',()=>{
+    if(number.value!==''&&number.validity.valid)slider.value=number.value;
+  });
+}
+linkRange(levelPicker,levelNumber);
+linkRange(hoopPicker,hoopNumber);
+settingsButton.hidden=false;
+settingsButton.addEventListener('click',()=>{
+  levelPicker.value=levelNumber.value=String(startingLevel);
+  hoopPicker.value=hoopNumber.value=String(hoopsPerLevel);
+  invertPicker.checked=invertFlight;
+  settings.showModal();
+  held.clear();
+  syncPause();
+});
+get('settingsForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const selectedLevel=Number(levelNumber.value),selectedHoops=Number(hoopNumber.value);
+  if(!Number.isInteger(selectedLevel)||selectedLevel<1||selectedLevel>MAX_START_LEVEL)return;
+  if(!Number.isInteger(selectedHoops)||selectedHoops<MIN_HOOPS||selectedHoops>MAX_HOOPS)return;
+  invertFlight=invertPicker.checked;
+  settings.close();
+  if(selectedLevel===startingLevel&&selectedHoops===hoopsPerLevel)return;
+  startingLevel=selectedLevel;
+  hoopsPerLevel=selectedHoops;
+  paused=false;
+  newGame();
+  canvas.focus({preventScroll:true});
+});
+settings.addEventListener('close',syncPause);
+addEventListener('keydown',e=>{
+  const key=e.key.toLowerCase();
+  if(settings.open)return;
+  if(paused){
+    e.preventDefault();
+    if(!e.repeat){
+      paused=false;
+      held.add(key);
+      syncPause();
+      showMessage();
+    }
+    return;
+  }
+  if(key==='tab'||(e.target===settingsButton&&(key==='enter'||key===' ')))return;
+  if(key==='escape'){
+    e.preventDefault();
+    if(!e.repeat){
+      paused=true;
+      syncPause();
+      showMessage();
+    }
+    return;
+  }
+  if(!e.metaKey&&!e.ctrlKey&&!e.altKey)e.preventDefault();
+  held.add(key);
+  if(!paused&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey){audio.start();launch();}
+});
+addEventListener('keyup',e=>held.delete(e.key.toLowerCase()));
+addEventListener('blur',()=>{held.clear();resetTouch();});
+let previous,accumulator=0,frameAverage=1/60,qualityTimer=0;
+function frame(now) {
+  // Advance at a fixed physics rate, independent of the display refresh rate.
+  if(frozen()){
+    render();requestAnimationFrame(frame);
+    return;
+  }
+  if(previous!==undefined){
+    const elapsed=(now-previous)/1000;
+    accumulator+=Math.min(elapsed,.10);
+    if(elapsed<.15){
+      frameAverage=mix(frameAverage,elapsed,.055);qualityTimer+=elapsed;
+      if(qualityTimer>=1.25){
+        if(frameAverage>.0195)quality=Math.max(.55,quality*.86);
+        else if(frameAverage<.0175)quality=Math.min(1,quality+.035);
+        qualityTimer=0;
+      }
+    }
+  }
+  previous=now;
+  while(accumulator>=TICK){step(TICK);accumulator-=TICK;}
+  audio.update();render();requestAnimationFrame(frame);
+}
+newGame();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
