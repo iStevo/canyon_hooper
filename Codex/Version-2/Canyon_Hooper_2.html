@@ -260,6 +260,7 @@ const sky=program(
 const scene=program(
   `attribute vec3 point,normal,paint;
   uniform vec3 eye,origin;
+  uniform float material,time;
   uniform mat3 rotation;
   ${cameraCode}
   varying vec3 world,n,color;
@@ -268,6 +269,21 @@ const scene=program(
     world=origin+rotation*point;
     n=rotation*normal;
     color=paint;
+    // For wildlife the normal attribute stores the animal's local pivot.
+    if(material>=9.0){
+      vec3 local=point-normal;
+      float seed=normal.z*.47;
+      n=vec3(0.,1.,0.);
+      if(material==9.0){
+        world.x+=18.*sin(time*.68+seed);
+        world.y+=3.*sin(time*1.14+seed)+abs(local.x)*(.16+.31*sin(time*5.+seed));
+      }else if(material==10.0){
+        world+=vec3(3.4*sin(time*2.+seed),2.4*cos(time*2.5+seed),2.7*sin(time*1.53+seed));
+        world.y+=abs(local.x)*.82*sin(time*39.+seed);
+      }else{
+        world.x+=.54*sin(time*3.+seed+local.y*1.6)*min(1.,abs(local.y)*.25);
+      }
+    }
     vec3 v=world-eye;
     depth=dot(v,front);
     gl_Position=vec4(dot(v,right)*lens.x,dot(v,up)*lens.y,1.002*depth-8.008,depth);
@@ -312,14 +328,16 @@ const scene=program(
     float oval=length(offset/(footprint+vec2(.15,.10)*height));
     return .34*(1.0-smoothstep(.25,1.35,oval))*exp(-height*.009);
   }
-  vec3 localLighting(vec3 N) {
-    float shade=0.0,glow=0.0,plantGlow=0.0;
+  vec3 localLighting(vec3 N,out vec3 plantGlow) {
+    plantGlow=vec3(0.);
+    float shade=0.0,glow=0.0;
     for(int i=0;i<${HOOP_EFFECT_SLOTS};i++){
       vec4 hoop=hoopEffects[i];
       vec3 delta=world-hoop.xyz;
       if(hoop.w<0.0&&night>0.0){
         float range=length(delta);
-        plantGlow-=hoop.w*(1.0-smoothstep(5.0,52.0,range))/(1.0+range*range*.007);
+        vec3 hue=hoop.w> -1.5?vec3(.13,1.2,.24):(hoop.w> -2.5?vec3(1.32,.07,.04):vec3(.91,.09,1.22));
+        plantGlow+=hue*(1.0-smoothstep(5.0,52.0,range))/(1.0+range*range*.007);
       }
       if(hoop.w>0.0&&abs(delta.z)<245.0){
         if(material<=1.0&&night<1.0){
@@ -341,7 +359,7 @@ const scene=program(
         }
       }
     }
-    return vec3(shade*(1.0-night),glow*night,plantGlow*night);
+    return vec3(shade*(1.0-night),glow*night,0.);
   }
   void main(){
     vec3 N=normalize(n);
@@ -397,12 +415,27 @@ const scene=program(
       col+=waterTint*(.34*shore*smoothstep(.43,.83,wave)+.16*smoothstep(.74,.94,chop)*strength);
       reflectance=pool;
       if(color.g>.5){
+        float gleam=dot(reflection,vec3(.28,.54,.18));
+        col=mix(vec3(.009,.075,.42),vec3(.05,.51,1.),.23+.49*swell+.26*shore)
+          +vec3(.23,.52,.93)*(gleam*.34+.28*smoothstep(.62,.96,chop));
+        reflectance=col;
+      }
+      if(color.g>1.5){
         float fall=color.b;
-        vec2 flow=vec2(color.r*34.,fall*12.-time*6.);
+        vec2 flow=vec2(color.r*36.,fall*11.-time*5.4);
         float streak=noise(flow+noise(flow*.39)*1.8);
-        float foam=smoothstep(.38,.86,streak+.22*noise(flow*2.5));
-        vec3 cascade=mix(vec3(.025,.20,.29),vec3(.58,.95,1.),foam);
-        cascade+=vec3(.18,.3,.35)*exp(-fall*12.);
+        float foam=smoothstep(.38,.88,streak+.22*noise(flow*2.5));
+        vec3 cascade=mix(vec3(.012,.14,.68),vec3(.38,.74,1.),foam);
+        cascade+=vec3(.21,.32,.5)*exp(-fall*12.);
+        vec2 grid=vec2(color.r*17.,fall*56.-time*7.);
+        vec2 f=fract(grid)-.5;
+        float flash=pow(max(0.,sin(time*7.+noise(floor(grid))*52.)),8.);
+        cascade+=vec3(1.4)*flash*exp(-dot(f,f)*25.);
+        if(color.g>2.5){
+          float arc=(length(vec2((color.r-.5)*1.64,(fall-.35)*2.85))-.65)*7.;
+          vec3 spectrum=.55+.5*cos(2.72*arc+vec3(-1.9,.1,2.2));
+          cascade=mix(cascade,spectrum*1.24,(1.-smoothstep(.62,1.11,abs(arc)))*(.63+.25*foam)*(1.-smoothstep(.31,.43,fall)));
+        }
         col=mix(col,cascade,smoothstep(0.,.08,fall))*(1.-smoothstep(.56,1.,fall));
       }
     }
@@ -445,7 +478,9 @@ const scene=program(
       reflectance*=.6+.85*stone;
       col=reflectance*(light*.66+vec3(.052,.09,.16))+vec3(.012,.026,.064)*stone;
     }
-    if(material==6.0) col=color*(1.32+.25*diffuse);
+    if(material==6.0) col=color*(1.16+.28*diffuse+.16*sin(time*2.+world.z));
+    if(material==9.0)col=color*(ambientLight+directLight*.44);
+    if(material>=10.0)col=color*(1.32+.37*sin(time*5.+world.z+world.y));
     if(material==7.0) col=vec3(1.0,.94,.77);
     if(material<=1.0){
       float height=max(aircraft.y-world.y,0.0);
@@ -453,9 +488,13 @@ const scene=program(
       col*=1.0-softShadow(shadow,vec2(13.0,7.0),height);
     }
     if(material<=1.0||material==3.0||material==5.0||material==8.0){
-      vec3 effects=localLighting(N);
+      vec3 plantGlow;
+      vec3 effects=localLighting(N,plantGlow);
+      if(material==1.0&&color.g>.5)col*=1.+.38*effects.y+.17*length(plantGlow);
+      else{
       col=col*(1.0-effects.x)+vec3(1.37,.64,.22)*effects.y*(vec3(.29)+.64*reflectance);
-      col+=vec3(.19,1.19,.94)*effects.z*(vec3(.25)+.63*reflectance);
+      col+=plantGlow*(vec3(.25)+.63*reflectance);
+      }
     }
     // Fade the river and rock into darkness beneath the dive ring.
     if(material==5.0||material==1.0)col*=mix(1.0,.13,smoothstep(170.0,257.0,-world.y));
@@ -746,30 +785,38 @@ function surface(x,z,p=profile(z)) {
 }
 function tunnelProfile(p,z) {
   const s=z-p.start,length=p.end-p.start,t=clamp(s/length,0,1);
-  const d=difficulty(p.level);
   const edge=p.kind==='spring'?length-s:p.kind==='outlet'?s:Math.min(s,length-s);
   const flare=smooth(0,135,edge);
   const deep=p.kind==='cave'?smooth(0,420,s)*smooth(0,420,length-s):0;
   const k=challenge(p.level),gap=spacing(p.level);
-  const turn=s/(249-157*k)+p.level*.83;
-  const sway=(34+11*k)*Math.sin(turn)+8*Math.sin(1.88*turn+.5);
+  // Bend frequency grows with airspeed. Taper the secondary bend on fast runs.
+  const phase=p.phase||0;
+  const turn=s/(218-137*k)+p.level*.83;
+  const sway=(35+5*k)*Math.sin(turn)+(8-3*k)*Math.sin(1.84*turn+phase);
   const index=(s-480)/gap,pit=p.pit;
   const distance=pit?Math.max(pit.begin-index,index-pit.last,0):Infinity;
   const inward=pit?Math.min(z-pit.near,pit.far-z):0;
   const abyss=smooth(0,.43*gap,inward);
   const plunge=abyss*(126+54*k);
   const chamber=pit&&pit.chamber!==null?1-smooth(.04,.62,Math.abs(index-pit.chamber)):0;
-  const roll=((17+7*k)*Math.sin(turn*.82)+7*Math.sin(turn*1.45))*smooth(1,1.92,distance);
+  const roll=((20+6*k)*Math.sin(turn*.88+phase)+6*Math.sin(turn*1.42))*smooth(.66,1.72,distance);
+  // Chambers can occur anywhere. Reserve space around each ring and both signs.
+  const wave=.5+.5*Math.sin(index*2.74+phase+.45*Math.sin(index*1.6));
+  const opening=Math.max(chamber,smooth(.47,.99,wave)*(1-.78*abyss));
+  const throat=smooth(.10,.42,Math.abs(index-Math.round(index)))*smooth(0,1,index+.6)
+    *smooth(435,645,length-s);
+  const width=49-4*k-(17-2*k)*throat+83*opening;
+  const vault=105-18*throat+45*opening;
   const shelf=mix(p.from.water,p.to.water,t)+(-84+roll)*deep;
   // The stream accelerates over the lip, then disappears into the dark.
-  const fall=inward/(gap*.43);
+  const fall=Math.max(0,inward)/(gap*.43);
   const riverY=fall>=1?null:shelf-(126+54*k)*fall*fall;
   return {
-    riverY,fall,
+    riverY,fall,rainbow:!!pit?.rainbow,
     center:mix(p.from.river,p.to.river,smooth(0,1,t))+sway*deep,
     water:shelf-plunge,shelf,abyss,
-    width:mix(mix(CAVE_MOUTH_WIDTH,CAVE_WIDTH,flare),59-6*k+3*Math.sin(s*.017),deep)+abyss*(65*chamber-14+3*k),
-    height:mix(mix(CAVE_MOUTH_HEIGHT,CAVE_HEIGHT,flare),105+5*Math.sin(s*.013),deep)+plunge+chamber*32,
+    width:mix(mix(CAVE_MOUTH_WIDTH,CAVE_WIDTH,flare),width,deep),
+    height:mix(mix(CAVE_MOUTH_HEIGHT,CAVE_HEIGHT,flare),vault,deep)+plunge,
     riverWidth:mix(mix(p.from.riverWidth,p.to.riverWidth,t),12,deep),ridge:Math.sin(s*.041),z
   };
 }
@@ -777,7 +824,7 @@ function tunnelFloor(p,u) {
   return p.water-4+7*smooth(.13,.53,Math.abs(u))+p.ridge*Math.sin(u*21)*1.25;
 }
 function tunnelCeiling(p,u) {
-  const arch=Math.sqrt(Math.max(0,1-mix(u*u,u**10,p.abyss)));
+  const arch=Math.sqrt(Math.max(0,1-mix(u*u,u**10,Math.max(p.abyss,smooth(30,45,p.width)))));
   return tunnelFloor(p,u)+p.height*arch*(1+.056*Math.sin(u*17+p.ridge));
 }
 function tunnelHeight(p,u,height) {
@@ -840,22 +887,24 @@ function makeCanyon(n,start) {
 }
 function makeCave(canyon) {
   const n=canyon.level+1,start=canyon.end,first=start+480;
-  const end=align(first+(hoopsPerLevel-1)*spacing(n)+444);
+  const rng=random(seed^Math.imul(n,0x9e3779b1)),gap=spacing(n);
+  let pit=null;
+  if(rng()<2/3){
+    const span=1+Math.floor(rng()*4);
+    const begin=1+Math.floor(rng()*Math.max(1,hoopsPerLevel-span-1));
+    pit={begin,last:begin+span-1,
+      near:align(first+(begin-.83)*gap),far:align(first+(begin+span-1+.87)*gap),
+      chamber:rng()<.42?begin+(span-1)*rng():null,rainbow:rng()<.32};
+  }
+  const recovery=pit?.last===hoopsPerLevel-1?gap:0;
+  const end=align(first+(hoopsPerLevel-1)*gap+444+recovery);
   canyons=canyons.filter(c=>c!==nextCanyon);
   passages=passages.filter(p=>p!==canyon.outlet&&p!==nextCanyon.inlet&&p!==nextCanyon.outlet);
   nextCanyon=makeCanyon(n+1,end);
   const cave=passage('cave',n,start,end,canyon.outlet.from,nextCanyon.inlet.to);
   cave.count=hoopsPerLevel;
-  // Independent stream so the layout never changes the pilot's hoop sequence.
-  const rng=random(seed^Math.imul(n,0x9e3779b1));
-  if(rng()<2/3){
-    const span=1+Math.floor(rng()*Math.min(4,cave.count-2));
-    const begin=1+Math.floor(rng()*(cave.count-span-1));
-    const gap=spacing(n);
-    cave.pit={begin,last:begin+span-1,
-      near:align(first+(begin-.83)*gap),far:align(first+(begin+span-1+.87)*gap),
-      chamber:rng()<.42?begin+(span-1)*rng():null};
-  }
+  cave.pit=pit;
+  cave.phase=rng()*TAU;
   passages=passages.filter(p=>p!==nextCanyon.inlet);
   passages.push(cave);
   canyon.outlet=cave;nextCanyon.inlet=cave;
@@ -928,8 +977,9 @@ function addWater(mesh,a,b) {
     for(const [k,u] of [l,l,r,l,r,r].entries()){
       const offset=j+k*9+6;
       mesh.data[offset]=.5+.5*u;
+      if(a.fall!==undefined)mesh.data[offset+1]=1;
       if(a.fall>0||b.fall>0){
-        mesh.data[offset+1]=1;
+        mesh.data[offset+1]=a.rainbow?3:2;
         mesh.data[offset+2]=(k===0||k===3||k===5?a:b).fall;
       }
     }
@@ -1037,8 +1087,82 @@ function addSign(wood,letters,sign) {
   });
   return rockCollider(wood.data,first);
 }
+// Winged silhouettes share a mesh per chunk. Only their vertices move.
+function flier(mesh,p,r,kind,c){
+  const v=(x,y,z)=>add(p,[x*r,y*r,z*r]);
+  const face=(a,b,d,tint=c)=>mesh.tri(a,b,d,tint,p);
+  const nose=v(0,.05,.55),tail=v(0,-.06,-.63);
+  for(const side of [-1,1]){
+    const root=v(.125*side,0,0);
+    face(nose,tail,root);
+    face(nose,v(0,.18,0),root);
+    face(tail,v(.24*side,0,-.85),root);
+    const joint=v(side*.61,.1,.18),tip=v(side,.03,kind===1?.53:-.12);
+    face(nose,joint,tail);face(joint,tip,v(side*.52,0,-.26));
+    face(joint,v(side*.52,0,-.26),tail);
+    if(kind===0){
+      for(let i=0;i<3;i++)face(joint,v(side*(1.18-.09*i),0,-.14-i*.09),v(side*.61,0,-.24));
+    }else if(kind===1)face(root,v(side*.8,0,-.54),tail);
+    else if(kind===2)face(nose,v(side*.82,.34,.12),v(side*.73,0,-.43));
+    else face(tail,v(side*.92,0,-.33),v(side*.35,0,-.05));
+  }
+}
+const livingColors=[[.12,1,.19],[1,.055,.035],[.83,.088,.99]];
+function garden(mesh,bugs,worms,lights,q,side,rng,kind,hue){
+  const u=side*.66,x=q.center+q.width*u,z=q.z,y=tunnelHeight(q,u,tunnelFloor);
+  const c=livingColors[hue],stem=mul(c,.39);
+  // Trumpet clusters, sword-like leaves and forked lanterns.
+  if(q.abyss<.25){
+    for(let j=-2;j<=2;j++){
+      const foot=[x+j*1.25,y-1.9,z+rng()*3-1.5],h=5+rng()*5;
+      const tip=add(foot,[j*1.4,h,0]);
+      if(kind===0){
+        stalk(mesh,foot,tip,.48,stem);
+        stalk(mesh,tip,add(tip,[0,1.48,0]),1.58,c);
+      }else if(kind===1){
+        for(const dir of [-1,1]){
+          const spine=add(foot,[j*.6,h*.55,dir*1.15]);
+          const end=add(tip,[j*.81,1.6,dir*2.5]);
+          for(const s of [-1,1])mesh.tri(foot,add(spine,[s*.86,0,0]),end,s<0?c:mul(c,.65));
+        }
+      }else{
+        stalk(mesh,foot,tip,.42,stem);
+        for(const s of [-1,1]){
+          const bud=add(tip,[s,1.86,s]);
+          stalk(mesh,tip,bud,.22,c);stalk(mesh,bud,add(bud,[0,1.3,0]),.8,c);
+        }
+      }
+    }
+    lights.push([x,y+5,z,-1-hue]);
+  }
+  // Hanging glowworms mark the vault, including over bottomless stretches.
+  const edge=side*(q.abyss>.3?.92:.78),wx=q.center+edge*q.width;
+  const top=tunnelHeight(q,edge,tunnelCeiling);
+  if(rng()<.65){
+    for(let j=0;j<5;j++){
+      const ax=wx-j*side*.48,az=z+j*.86;
+      const section=tunnelProfile(tunnelAt(az),az);
+      const anchor=[ax,tunnelHeight(section,clamp((ax-section.center)/section.width,-.99,.99),tunnelCeiling)+1.2,az];
+      const first=worms.data.length;
+      const segments=6+Math.floor(rng()*7);
+      for(let i=0;i<segments;i++){
+        const a=add(anchor,[0,-i*1.12,0]);
+        stalk(worms,a,add(a,[0,-1.07,0]),i===segments-1?.55:.29,mul(c,i%2?.54:.96));
+      }
+      for(let i=first;i<worms.data.length;i+=9)for(let k=0;k<3;k++)worms.data[i+3+k]=anchor[k];
+    }
+    lights.push([wx,top-7,z,-1-hue]);
+  }
+  const altitude=q.abyss>.25?q.shelf-24:y+13;
+  for(let j=0;j<5;j++){
+    const pos=[x-side*(1+5*rng()),altitude+rng()*6,z+rng()*14-7];
+    flier(bugs,pos,kind===2?1.62:1.07,kind+1,c);
+  }
+  if(q.abyss>.25)lights.push([x,altitude+3,z,-1-hue]);
+}
 function makeChunk(index) {
   const rock=new Mesh(),water=new Mesh(),plant=new Mesh(),caveRock=new Mesh();
+  const birds=new Mesh(),bugs=new Mesh(),worms=new Mesh();
   const fungi=new Mesh(),wood=new Mesh(),letters=new Mesh(),objects=[],rocks=[],lights=[];
   const start=index*CHUNK,rng=random(index^19302711);
   for(let z=start;z<start+CHUNK;z+=STEP) {
@@ -1084,16 +1208,15 @@ function makeChunk(index) {
     if(p.kind==='outlet'&&inChunk(p.end))addCap(caveRock,tunnelProfile(p,p.end));
     if(p.kind!=='cave')continue;
     for(const sign of p.signs)if(inChunk(sign.z))rocks.push(addSign(wood,letters,sign));
-    const z=start+56+(index%5+5)%5*17;
-    if(z<p.start+145||z>p.end-138||index%2!==0)continue;
-    const q=tunnelProfile(p,z),u=index%4===0?-.75:.75,x=q.center+u*q.width,y=tunnelFloor(q,u);
-    for(let i=-2;i<=2;i++){
-      const foot=[x+i*2.1,y-.4,z+Math.abs(i)*1.6];
-      const tip=add(foot,[i*.55,6-Math.abs(i),1.4]);
-      stalk(fungi,foot,tip,.72,[.15,.67,.46]);
-      stalk(fungi,add(tip,[0,-.8,0]),add(tip,[0,1.5,0]),1.8,[.41,1,.74]);
+    const flora=random(Math.imul(index,0x6ac690c5)^seed);
+    for(let i=0;i<2;i++){
+      const z=start+30+94*i+flora()*40;
+      if(z<p.start+164||z>p.end-164)continue;
+      const q=tunnelProfile(p,z);
+      if(q.fall>0&&q.fall<1)continue;
+      garden(fungi,bugs,worms,lights,q,i===0?1:-1,flora,
+        Math.floor(flora()*3),Math.floor(flora()*3));
     }
-    lights.push([x,y+5,z]);
   }
   for(const side of [-1,1]) {
     if((index+(side>0?1:0))%3===0) {
@@ -1103,14 +1226,37 @@ function makeChunk(index) {
       rocks.push(boulder(rock,x+side*w,land(x+side*w,z+38)-7,z+38,w*.59,h*.70,w*.71,rng,true));
     }
   }
-  for(let i=0;i<8;i++) {
+  // Small groups of desert hawks glide above the canyon rim.
+  const wildlife=random(Math.imul(index,157733)^seed);
+  if(wildlife()<.46){
+    const z=start+86,x=profile(z).center+(wildlife()-.5)*190;
+    const y=land(x,z)+38+wildlife()*36;
+    for(let i=0;i<3;i++)flier(birds,[x+14*i,y+4*i,z-12*i],4+wildlife()*1.7,0,[.21,.115,.08]);
+  }
+  for(let i=0;i<14;i++) {
     const z=start+rng()*CHUNK,p=profile(z),inside=p.cut>.99;
     const canyon=canyonAt(z);
     if(canyon&&Math.min(z-canyon.start,canyon.end-z)<64)continue;
     const x=inside?p.river+(rng()<.5?-1:1)*(14+rng()*18):(rng()<.5?-1:1)*(74+rng()*380);
-    const y=ground(x,z),h=3+rng()*6;
+    const y=ground(x,z),h=2.6+rng()*6.3;
+    if(i%3===1){
+      // Desert agave rosettes with a central spike of orange flowers.
+      for(let j=0;j<11;j++){
+        const a=j*2.4,r=h*(.24+.42*rng());
+        const base=[x,y-.65,z],tip=add(base,[r*Math.cos(a),h*(.38+rng()*.53),r*Math.sin(a)]);
+        const mid=add(base,[.38*r*Math.cos(a),h*.29,.38*r*Math.sin(a)]);
+        for(const side of [-1,1])plant.tri(base,add(mid,[-side*.84*Math.sin(a),0,side*.84*Math.cos(a)]),tip,
+          side<0?[.24,.48,.18]:[.51,.63,.21]);
+      }
+      if(rng()<.56){
+        stalk(plant,[x,y,z],[x,y+h,z],.27,[.52,.45,.16]);
+        stalk(plant,[x,y+h,z],[x,y+h+1.8,z],.72,[1,.35,.055]);
+      }
+      continue;
+    }
     if(i%3===0) {
-      rocks.push(boulder(rock,x,y-.4,z,h*.71,h*.53,h*.75,rng,false));
+      const size=1.5+Math.pow(rng(),2)*(inside?10:23);
+      rocks.push(boulder(rock,x,y-.35,z,size*.82,size*(.48+rng()*.41),size*.69,rng,false));
     } else {
       const green=[.32+rng()*.11,.48,.24],top=[x,y+h,z];
       stalk(plant,[x,y-1,z],top,h*.11,green);
@@ -1123,7 +1269,7 @@ function makeChunk(index) {
     }
   }
   // Draw lettering first so equal 16-bit depths preserve the text under GL_LESS.
-  const pending=[[rock,0],[water,1],[plant,3],[caveRock,5],[fungi,6],[letters,7],[wood,3]]
+  const pending=[[rock,0],[water,1],[plant,3],[caveRock,5],[fungi,6],[birds,9],[bugs,10],[worms,11],[letters,7],[wood,3]]
     .filter(([mesh])=>mesh.data.length);
   return {meshes:[],pending,objects,rocks,lights};
 }
@@ -1242,15 +1388,16 @@ const audio={
     const t=this.ctx.currentTime;
     const running=mode==='flying'||mode==='glide';
     const steering=mode==='flying'&&Boolean(axis(LATERAL_KEYS)||axis(VERTICAL_KEYS));
-    let engineGain=running?(steering?.122:.100):0;
-    let engineHz=47+speed()*.08+(steering?4.5:0);
-    let propGain=running?(steering?.143:.119):0;
-    let propFilterHz=steering?475:430;
+    const load=challenge();
+    let engineGain=running?(.10+.058*load+(steering?.022:0)):0;
+    let engineHz=56+49*load+(steering?5+3*load:0);
+    let propGain=running?(.119+.082*load+(steering?.024:0)):0;
+    let propFilterHz=430+430*load+(steering?55:0);
     if(mode==='glide'){
       const fuel=Math.max(0,1-timer/1.65);
       const sputter=.12+.88*(.5+.5*Math.cos(TAU*(5.1*timer+.88*timer*timer)))**4;
-      engineGain=.12*fuel*sputter;
-      engineHz=30+30*fuel+5*Math.sin(timer*34);
+      engineGain=(.12+.058*load)*fuel*sputter;
+      engineHz=30+(30+49*load)*fuel+5*Math.sin(timer*34);
       propGain=.031+.088*fuel;
       propFilterHz=320+110*fuel;
     }
@@ -1479,8 +1626,9 @@ function consumeTouch(dt){
   }
 }
 function propellerSpeed() {
-  if(mode==='glide')return 10+80*Math.exp(-timer/.66);
-  return mode==='flying'&&(axis(LATERAL_KEYS)||axis(VERTICAL_KEYS))?98:90;
+  const angularSpeed=90+77*challenge();
+  if(mode==='glide')return 10+(angularSpeed-10)*Math.exp(-timer/.66);
+  return mode==='flying'&&(axis(LATERAL_KEYS)||axis(VERTICAL_KEYS))?angularSpeed*1.09:angularSpeed;
 }
 function steerSide(dt,ease,maxSpeed) {
   const x=axis(LATERAL_KEYS);
@@ -1602,7 +1750,7 @@ function setHoopEffects() {
       .sort((a,b)=>Math.abs(a[2]-plane.z)-Math.abs(b[2]-plane.z));
     for(const light of lights){
       if(slot>=HOOP_EFFECT_SLOTS)break;
-      hoopEffectData.set([...light,-1],slot*4);
+      hoopEffectData.set(light,slot*4);
       slot++;
     }
   }
